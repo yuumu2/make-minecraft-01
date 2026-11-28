@@ -45,9 +45,11 @@ export function createHud(onAction) {
     }
   }
 
-  /** Seconds to the next crumble slice. */
-  function setNext(seconds) {
-    if (nextValue) nextValue.textContent = `${seconds.toFixed(1)}s`;
+  /** Seconds to the next crumble slice, reddened while the rim is shaking. */
+  function setNext(seconds, warning = false) {
+    if (!nextValue) return;
+    nextValue.textContent = `${seconds.toFixed(1)}s`;
+    nextValue.classList.toggle('warn', warning);
   }
 
   /** Show a screen and remember which one it is, so a click reports the right action. */
@@ -73,7 +75,7 @@ export function createHud(onAction) {
       eyebrow: 'A SKY ISLE IN ITS LAST MINUTE',
       heading: 'FALLAWAY ISLE',
       line: 'Crystal sleeps in the stone, and the isle is letting go of its rim.',
-      detail: `Gather ${RUN.shardGoal} crystal shards before the crumble eats the ground under you.`,
+      detail: `Gather ${RUN.shardGoal} crystal shards before the crumble eats the ground under you. The rim shivers red before it falls.`,
       action: 'CLICK TO PLAY',
     });
     const seedLabel = document.getElementById('seed-label');

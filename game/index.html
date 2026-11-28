@@ -15,15 +15,14 @@
   #title p { margin: 6px 0 0; font-size: 12px; letter-spacing: 0.22em; text-transform: uppercase; color: #d9b48d; }
   #hint { position: absolute; left: 26px; bottom: 20px; font-size: 12px; line-height: 1.7; letter-spacing: 0.06em; color: #cbb9a6; text-shadow: 0 1px 3px #000; }
   #hint b { color: #ffd9a8; font-weight: 600; }
-  #mode { position: absolute; right: 26px; bottom: 20px; padding: 6px 11px; border-radius: 999px; border: 1px solid rgba(120, 220, 230, 0.4); background: rgba(14, 24, 34, 0.55); color: #9fe4ea; font-size: 10px; letter-spacing: 0.2em; text-transform: uppercase; }
-  #mode[hidden] { display: none; }
   #stats { position: absolute; top: 22px; right: 26px; width: 208px; padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(255, 214, 160, 0.24); background: rgba(14, 12, 22, 0.58); backdrop-filter: blur(3px); }
   .stat { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase; color: #d9b48d; }
   .stat + .stat { margin-top: 9px; }
   .stat b { font-size: 18px; letter-spacing: 0.04em; color: #f7ecd9; }
   .stat b.done { color: #6ef0ea; text-shadow: 0 0 14px rgba(110, 240, 234, 0.55); }
   .stat .goal { color: #8d8175; letter-spacing: 0.08em; }
-  .stat .next { color: #cbb9a6; font-size: 12px; letter-spacing: 0.08em; }
+  .stat .next { color: #cbb9a6; font-size: 12px; letter-spacing: 0.08em; transition: color 0.15s; }
+  .stat .next.warn { color: #ff8a6a; text-shadow: 0 0 12px rgba(255, 90, 60, 0.6); }
   .bar { margin-top: 6px; height: 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
   #integrity-bar { display: block; height: 100%; width: 100%; border-radius: 999px; background: linear-gradient(90deg, #3fa9b8, #6ef0ea); transition: width 0.25s ease-out; }
   #integrity-bar.low { background: linear-gradient(90deg, #d0663f, #ffb08a); }
@@ -44,7 +43,7 @@
   #lookhint[hidden] { display: none; }
   #ui.title-state #title, #ui.title-state #hint, #ui.title-state #stats,
   #ui.title-state #hotbar, #ui.title-state #held, #ui.title-state #crosshair,
-  #ui.title-state #lookhint, #ui.title-state #mode { display: none; }
+  #ui.title-state #lookhint { display: none; }
 
   #screen { position: fixed; inset: 0; z-index: 1; display: grid; place-items: center; padding: 24px; background: radial-gradient(circle at 50% 42%, rgba(10, 16, 36, 0.12), rgba(7, 10, 24, 0.78)); color: #f3ead9; font-family: "Trebuchet MS", "Segoe UI", sans-serif; }
   #screen[hidden] { display: none; }
@@ -65,14 +64,13 @@
 <canvas id="game" aria-label="FALLAWAY ISLE: a floating voxel sky island over a dusk sky"></canvas>
 <div id="ui">
   <div id="title"><h1>FALLAWAY ISLE</h1><p>a sky island adrift at dusk, seed <span id="seed-label">…</span></p></div>
-  <div id="mode" hidden>fly · debug view</div>
   <div id="stats">
     <div class="stat"><span>Shards</span><span><b id="shard-count">0</b> <span class="goal">/ <span id="shard-goal">10</span></span></span></div>
     <div class="stat"><span>Isle integrity</span><span id="integrity-value">100%</span></div>
     <div class="bar"><i id="integrity-bar"></i></div>
     <div class="stat"><span>Next shed</span><span class="next" id="next-value">8.0s</span></div>
   </div>
-  <div id="hint"><b>WASD</b> walk &nbsp;·&nbsp; <b>Space</b> jump &nbsp;·&nbsp; <b>Shift</b> sprint<br><b>Left click</b> mine &nbsp;·&nbsp; <b>Right click</b> place &nbsp;·&nbsp; <b>1–5 / wheel</b> block &nbsp;·&nbsp; <b>F</b> fly</div>
+  <div id="hint"><b>WASD</b> walk &nbsp;·&nbsp; <b>Space</b> jump &nbsp;·&nbsp; <b>Shift</b> sprint<br><b>Left click</b> mine &nbsp;·&nbsp; <b>Right click</b> place &nbsp;·&nbsp; <b>1–5 / wheel</b> block</div>
   <div id="crosshair"></div>
   <div id="held">Turf</div>
   <div id="hotbar"></div>
@@ -85,7 +83,7 @@
     <p class="line" id="screen-line">Crystal sleeps in the stone, and the isle is letting go of its rim.</p>
     <p class="detail" id="screen-detail">Gather ten crystal shards before the crumble eats the ground under you.</p>
     <button id="screen-action" type="button">CLICK TO PLAY</button>
-    <p class="keys">WASD walk · Space jump · Left click mine · Right click place · 1–5 block · F fly · Esc release mouse</p>
+    <p class="keys">WASD walk · Space jump · Left click mine · Right click place · 1–5 block · Esc release mouse</p>
   </div>
 </div>
 <div id="boot">CALLING UP THE ISLE…</div>

@@ -1,7 +1,9 @@
 // The crumble: the clock that eats FALLAWAY ISLE. Every tick the safe radius loses a slice, and
 // every island column outside it is let go — its blocks are cleared from the volume and a few
 // chunks are thrown into the sky, where they fall under gravity until they drop out of sight.
-// Nothing here draws the island itself; main.js re-meshes the volume a tick touched.
+// The last two seconds before a slice, warn() describes the doomed band so the rim can shiver and
+// glow red before it goes. Nothing here draws the island itself; main.js re-meshes the volume a
+// tick touched and feeds warn() to the material's warning effect.
 
 import * as THREE from 'three';
 import { AIR, BLOCK_TINTS, CRUMBLE, DEBRIS, WORLD } from './config.js';
@@ -30,7 +32,7 @@ export function createCrumble(scene) {
   debris.count = 0;
   scene.add(debris);
 
-  const state = { radius: CRUMBLE.startRadius, timer: CRUMBLE.firstDelay, ticks: 0 };
+  const state = { radius: CRUMBLE.startRadius, timer: CRUMBLE.firstDelay, ticks: 0, held: false };
 
   /** The wait after `ticks` slices have fallen: each tick shortens the next, down to a floor. */
   function delayAfter(ticks) {
@@ -146,6 +148,7 @@ export function createCrumble(scene) {
     state.radius = CRUMBLE.startRadius;
     state.timer = CRUMBLE.firstDelay;
     state.ticks = 0;
+    state.held = false;
     chunks.length = 0;
     debris.count = 0;
     debris.instanceMatrix.needsUpdate = true;
@@ -159,9 +162,9 @@ export function createCrumble(scene) {
      */
     update(delta, world) {
       const result = { ticked: false, removed: 0, gone: false };
-      state.timer -= delta;
+      if (!state.held) state.timer -= delta;
       let guard = 0;
-      while (state.timer <= 0 && state.radius > 0 && guard < 3) {
+      while (!state.held && state.timer <= 0 && state.radius > 0 && guard < 3) {
         const slice = tickSlice(world);
         result.ticked = true;
         result.removed += slice.removed;
@@ -172,9 +175,32 @@ export function createCrumble(scene) {
       updateDebris(delta);
       return result;
     },
+    /**
+     * The premonition: while the next slice is within warnSeconds, the band from the radius that
+     * will survive to a little past the current rim is doomed. `strength` climbs as the slice nears.
+     */
+    warn() {
+      if (state.radius <= 0 || state.held && state.timer > CRUMBLE.warnSeconds) {
+        return { active: false, inner: 0, outer: -1, strength: 0 };
+      }
+      if (!Number.isFinite(state.timer) || state.timer > CRUMBLE.warnSeconds) {
+        return { active: false, inner: 0, outer: -1, strength: 0 };
+      }
+      return {
+        active: true,
+        inner: Math.max(0, state.radius - CRUMBLE.step),
+        outer: state.radius + CRUMBLE.warnSpan,
+        strength: 0.35 + 0.65 * (1 - Math.max(0, state.timer) / CRUMBLE.warnSeconds),
+      };
+    },
     /** Tick once from outside the clock, for staged screenshots. */
     forceTick(world) {
       return tickSlice(world);
+    },
+    /** Freeze the clock with `seconds` left, so a staged warning can be photographed. */
+    hold(seconds) {
+      state.timer = seconds;
+      state.held = true;
     },
     /** Seconds until the next slice; zero once the isle has shed its last. */
     nextIn: () => (Number.isFinite(state.timer) ? Math.max(0, state.timer) : 0),

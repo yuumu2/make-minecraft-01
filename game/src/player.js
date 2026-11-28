@@ -1,10 +1,11 @@
 // The person on the isle: a first-person body that walks under gravity and collides with blocks
-// one axis at a time, plus the free-fly staging camera on F for looking the world over. The camera
-// eye rides the body, and mouse movement (pointer-locked) turns the view. A fall is not corrected
-// here: main.js turns a body below the isle into a lost round.
+// one axis at a time. There is no free camera to escape to — the only way across the sky is what
+// you build, which is what keeps the crumble frightening. The camera eye rides the body, and mouse
+// movement (pointer-locked) turns the view. A fall is not corrected here: main.js turns a body
+// below the isle into a lost round.
 
 import * as THREE from 'three';
-import { AIR, FLY_BOOST, FLY_SPEED, PLAYER } from './config.js';
+import { AIR, PLAYER } from './config.js';
 
 const LOOK_SENSITIVITY = 0.0022;
 const PITCH_LIMIT = Math.PI * 0.495;
@@ -36,11 +37,10 @@ export function findSpawn(world) {
   return new THREE.Vector3(spawnX + 0.5, (top ?? 10) + 1 + SKIN, spawnZ + 0.5);
 }
 
-/** A first-person walking body and the debug fly view that shares its camera. */
+/** A first-person walking body that owns the camera view. */
 export function createPlayer(world, camera, input) {
   const feet = findSpawn(world);
   const velocity = new THREE.Vector3();
-  const savedFeet = new THREE.Vector3();
   const forward = new THREE.Vector3();
   const right = new THREE.Vector3();
   const wish = new THREE.Vector3();
@@ -48,7 +48,6 @@ export function createPlayer(world, camera, input) {
   let yaw = 0;
   let pitch = -0.16;
   let grounded = false;
-  let flying = false;
 
   camera.rotation.order = 'YXZ';
 
@@ -166,42 +165,11 @@ export function createPlayer(world, camera, input) {
     moveAxis('y', velocity.y * delta, canStep);
   }
 
-  function updateFly(delta) {
-    const sprinting = input.held.has('ShiftLeft') || input.held.has('ShiftRight');
-    const speed = sprinting ? FLY_BOOST : FLY_SPEED;
-
-    forward.set(0, 0, -1).applyQuaternion(camera.quaternion);
-    right.set(1, 0, 0).applyQuaternion(camera.quaternion);
-    wish.set(0, 0, 0);
-    if (input.held.has('KeyW')) wish.add(forward);
-    if (input.held.has('KeyS')) wish.sub(forward);
-    if (input.held.has('KeyD')) wish.add(right);
-    if (input.held.has('KeyA')) wish.sub(right);
-    if (input.held.has('Space')) wish.y += 1;
-    if (input.held.has('KeyC') || input.held.has('ControlLeft')) wish.y -= 1;
-    if (wish.lengthSq() > 0) feet.addScaledVector(wish.normalize(), speed * delta);
-  }
-
-  /** Leave and return to the walking body; the staging view never moves the person. */
-  function setFlying(next) {
-    if (next === flying) return;
-    if (next) {
-      savedFeet.copy(feet);
-      velocity.set(0, 0, 0);
-    } else {
-      feet.copy(savedFeet);
-      velocity.set(0, 0, 0);
-      grounded = false;
-    }
-    flying = next;
-  }
-
   /** Put the body back on the current isle's surface, for a restart or the console. */
   function respawn() {
     feet.copy(findSpawn(world));
     velocity.set(0, 0, 0);
     grounded = false;
-    flying = false;
   }
 
   function update(delta) {
@@ -213,8 +181,7 @@ export function createPlayer(world, camera, input) {
     }
 
     applyCamera();
-    if (flying) updateFly(delta);
-    else updateWalk(delta);
+    updateWalk(delta);
     applyCamera();
   }
 
@@ -222,8 +189,6 @@ export function createPlayer(world, camera, input) {
 
   return {
     update,
-    toggleFly: () => setFlying(!flying),
-    isFlying: () => flying,
     isGrounded: () => grounded,
     overlapsBody,
     respawn,
@@ -239,6 +204,15 @@ export function createPlayer(world, camera, input) {
     setLook(nextYaw, nextPitch) {
       yaw = nextYaw;
       pitch = Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, nextPitch));
+      applyCamera();
+    },
+    /** Look from wherever the body stands at a world point, for the staged screenshots. */
+    lookAt(x, y, z) {
+      const eyeY = feet.y + PLAYER.eye;
+      const dx = x - feet.x;
+      const dz = z - feet.z;
+      yaw = Math.atan2(-dx, -dz);
+      pitch = Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, Math.atan2(y - eyeY, Math.hypot(dx, dz))));
       applyCamera();
     },
     look: () => ({ yaw, pitch }),

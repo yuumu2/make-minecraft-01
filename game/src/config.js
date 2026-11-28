@@ -1,6 +1,7 @@
 // The one place FALLAWAY ISLE's numbers and block kinds live: the island's size and core depth,
 // the vertical world bounds, the atlas tile for each block face, the player's body and reach,
-// the staging camera, and the run's crumble clock. Units are blocks; positions are in blocks too.
+// the staging camera, the crumble clock and the two seconds of premonition before each slice.
+// Units are blocks; positions are in blocks too.
 
 /** The island's footprint, in blocks, across the sky. */
 export const ISLAND = {
@@ -79,10 +80,6 @@ export const CAMERA = {
   far: 700,
 };
 
-/** The debug fly camera's speed in blocks per second, and the multiplier while Shift is held. */
-export const FLY_SPEED = 16;
-export const FLY_BOOST = 34;
-
 /** The run: how many crystal shards save the isle, and the height a fall becomes a loss. */
 export const RUN = {
   shardGoal: 10,
@@ -93,6 +90,10 @@ export const RUN = {
  * The crumble: the island's safe radius (blocks from its centre) starts wide, then every tick of
  * the clock it loses a slice, and the wait between ticks shortens. Twenty ticks take the radius
  * from the rim to nothing in about 110 seconds.
+ *
+ * The last `warnSeconds` before a slice, the doomed rim shivers and glows red: `warnSpan` is how
+ * far past the safe radius that premonition reaches, so a bridge built out over the sky is warned
+ * too, but the crystal islets far out are not.
  */
 export const CRUMBLE = {
   startRadius: 26,
@@ -100,6 +101,8 @@ export const CRUMBLE = {
   firstDelay: 8,
   delayFactor: 0.95,
   minDelay: 2.6,
+  warnSeconds: 2,
+  warnSpan: 18,
 };
 
 /** The falling chunks the crumble sheds: how many can fly at once, and how they fall. */

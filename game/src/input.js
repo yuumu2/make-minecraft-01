@@ -1,8 +1,8 @@
 // Pointer-lock mouse look and every keyboard, mouse and wheel event the isle listens to, gathered
-// in one place: the player, the hotbar and the debug view read their input from here and never
-// attach listeners of their own. Looking is only live while the canvas holds the pointer lock;
-// walking keys stay live so the world is still navigable when lock is unavailable, and the title
-// and end screens ask for the lock through requestLock() from their own click.
+// in one place: the player and the hotbar read their input from here and never attach listeners of
+// their own. Looking is only live while the canvas holds the pointer lock; walking keys stay live
+// so the world is still navigable when lock is unavailable, and the title and end screens ask for
+// the lock through requestLock() from their own click.
 
 const PREVENTED = new Set(['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 

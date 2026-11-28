@@ -1,10 +1,12 @@
 // Boot and the frame loop: pick the seed, generate the isle and its islets, build one mesh per
 // volume, and run the round — a title, first-person play while the crumble clock sheds the rim,
 // and a win or a loss that offers a fresh isle. Every edit and every crumble slice re-meshes just
-// the volume it touched. `?shot=start|play|end` stages a scene and sets window.__shotReady.
+// the volume it touched, the doomed rim shivers red for two seconds before it goes, and every
+// action has a synthesised sound. `?shot=start|play|saved|fell` stages a scene and sets
+// window.__shotReady.
 
 import * as THREE from 'three';
-import { AIR, CRYSTAL, PLAYER, RUN } from './config.js';
+import { AIR, CRYSTAL, PLAYER, RUN, TIMBER } from './config.js';
 import { generateWorld } from './island.js';
 import { buildBlockAtlas } from './textures.js';
 import { buildVolumeGeometry } from './mesher.js';
@@ -15,6 +17,8 @@ import { createPlayer } from './player.js';
 import { createBlockHighlight, raycastVoxel } from './targeting.js';
 import { createHotbar } from './hotbar.js';
 import { createCrumble } from './crumble.js';
+import { createWarningEffect } from './warning.js';
+import { createAudio } from './audio.js';
 import { createHud } from './hud.js';
 import { randomSeed, seedFromParam } from './random.js';
 
@@ -27,7 +31,6 @@ const staged = shot !== null;
 const canvas = document.getElementById('game');
 const boot = document.getElementById('boot');
 const seedLabel = document.getElementById('seed-label');
-const modeBadge = document.getElementById('mode');
 const lockHint = document.getElementById('lookhint');
 
 let seed = seedFromParam(params.get('seed'));
@@ -43,6 +46,7 @@ let generated = generateWorld(seed);
 const world = createBlockWorld(generated);
 const atlas = buildBlockAtlas(seed);
 const material = new THREE.MeshLambertMaterial({ map: atlas, vertexColors: true });
+const warning = createWarningEffect(material);
 const meshes = new Map();
 
 /** Build geometry for one volume and hang it in the scene. */
@@ -82,6 +86,7 @@ const player = createPlayer(world, stage.camera, input);
 const hotbar = createHotbar(atlas.image);
 const highlight = createBlockHighlight(stage.scene);
 const crumble = createCrumble(stage.scene);
+const audio = createAudio();
 
 /** The state of the round: the title, play, and the two ways it ends. */
 const run = {
@@ -96,8 +101,10 @@ let startSolid = countSolid(world.island);
 let titleAngle = 0.7;
 let aimed = null;
 let painted = 0;
+let elapsed = 0;
 
 const hud = createHud((kind) => {
+  audio.unlock();
   if (kind === 'title') beginPlay();
   else restart();
 });
@@ -117,6 +124,11 @@ function updateIntegrity() {
 function setSeed(nextSeed) {
   seed = nextSeed;
   if (seedLabel) seedLabel.textContent = String(seed);
+}
+
+/** Paint the next-shed readout, reddening it while the rim is warned. */
+function refreshNext() {
+  hud.setNext(crumble.nextIn(), crumble.warn().active);
 }
 
 /** Begin a whole new round: fresh seed, fresh isle, a whole clock and an empty pack. */
@@ -144,6 +156,7 @@ function startRound(nextSeed, { lock = true } = {}) {
   hud.setNext(crumble.nextIn());
   hud.hide();
 
+  audio.unlock();
   if (lock) input.requestLock();
 }
 
@@ -157,6 +170,7 @@ function beginPlay({ lock = true } = {}) {
   hud.setShards(run.shards);
   hud.setIntegrity(run.integrity);
   hud.hide();
+  audio.unlock();
   if (lock) input.requestLock();
 }
 
@@ -179,6 +193,7 @@ function finish(mode, texts) {
 }
 
 function win() {
+  audio.win();
   finish('won', {
     eyebrow: 'THE ISLE HOLDS',
     heading: 'ISLE SAVED',
@@ -189,6 +204,7 @@ function win() {
 }
 
 function lose(reason) {
+  audio.lose();
   finish('lost', {
     eyebrow: 'THE SKY TAKES IT',
     heading: 'THE ISLE FELL',
@@ -206,11 +222,13 @@ function mine(hit) {
   if (!volume) return;
   hotbar.add(id);
   rebuildVolume(volume);
+  audio.dig();
 
   const key = `${hit.x},${hit.y},${hit.z}`;
   if (id === CRYSTAL && generated.crystalCells.has(key) && !run.collected.has(key)) {
     run.collected.add(key);
     run.shards += 1;
+    audio.pickup();
     hud.setShards(run.shards);
     if (run.shards >= RUN.shardGoal) {
       updateIntegrity();
@@ -235,6 +253,7 @@ function place(hit) {
   if (volume) {
     rebuildVolume(volume);
     updateIntegrity();
+    audio.place();
   } else {
     hotbar.add(id);
   }
@@ -257,6 +276,7 @@ function applyCrumble(result) {
   if (!result.ticked) return;
   rebuildVolume(world.island);
   updateIntegrity();
+  audio.rumble(result.removed);
   if (run.integrity <= 0) lose('The last stone let go, and the isle went down into the sky.');
 }
 
@@ -266,6 +286,7 @@ const clock = new THREE.Clock();
 function frame() {
   const delta = Math.min(clock.getDelta(), 0.05);
   const pressed = input.takePressed();
+  elapsed += delta;
 
   if (run.mode === 'title') {
     input.takeClicks();
@@ -279,7 +300,6 @@ function frame() {
     if (run.mode === 'title') orbitTitle(delta);
   } else if (run.mode === 'playing') {
     for (const code of pressed) {
-      if (code === 'KeyF') player.toggleFly();
       const slot = DIGITS.indexOf(code);
       if (slot !== -1) hotbar.select(slot);
     }
@@ -289,7 +309,7 @@ function frame() {
     run.seconds += delta;
     player.update(delta);
     applyCrumble(crumble.update(delta, world));
-    hud.setNext(crumble.nextIn());
+    refreshNext();
 
     if (run.mode === 'playing' && player.feet.y < RUN.fallY) {
       lose('You stepped off the last block and the sky took you.');
@@ -304,7 +324,6 @@ function frame() {
 
     if (run.mode === 'playing') {
       for (const button of input.takeClicks()) {
-        if (player.isFlying()) break;
         if (!aimed) continue;
         if (button === 0) mine(aimed);
         else if (button === 2) place(aimed);
@@ -313,7 +332,6 @@ function frame() {
       input.takeClicks();
     }
 
-    modeBadge.hidden = staged || !player.isFlying();
     lockHint.hidden = staged || input.isLocked();
   } else {
     input.takeClicks();
@@ -324,9 +342,9 @@ function frame() {
         break;
       }
     }
-    modeBadge.hidden = true;
   }
 
+  warning.update(elapsed, crumble.warn());
   stage.renderer.render(stage.scene, stage.camera);
   painted += 1;
   if (painted === 3) {
@@ -339,41 +357,126 @@ function frame() {
 // The title is the first screen, so its clock has not started yet.
 hud.showTitle(seed);
 
-/** The staged fly view: off the isle's corner, looking back across the whole crumble. */
-function stageFlyView() {
-  player.toggleFly();
-  player.moveTo(27, 22, 27);
-  player.setLook(Math.PI / 4, -0.495);
+/** The world-space centre and crown of an islet, for staging a view of it. */
+function isletCrown(islet) {
+  const [ox, , oz] = islet.offset;
+  const x = ox + islet.size / 2;
+  const z = oz + islet.size / 2;
+  return { x, z, y: world.surfaceAt(Math.floor(x), Math.floor(z)) ?? 0 };
+}
+
+/** The angle from the isle's heart to an islet. */
+function isletAngle(islet) {
+  const [ox, , oz] = islet.offset;
+  return Math.atan2(oz + islet.size / 2, ox + islet.size / 2);
 }
 
 /**
- * Staged screenshots: `start` is the title over a turning isle, `play` is first-person play with a
- * few slices already shed and shards banked, and `end` is the win screen. All are the real game.
+ * Lay a real timber bridge from the island's current rim out over the sky, two planks wide, along
+ * `angle` at height `y`. This is the same setBlock the player's right click uses, so the staged
+ * bridge is never a prop: it is a build standing in the world.
  */
-if (shot === 'play') {
-  beginPlay({ lock: false });
-  for (let index = 0; index < 6; index += 1) crumble.forceTick(world);
+function buildBridge(angle, y, fromR, toR) {
+  const dx = Math.cos(angle);
+  const dz = Math.sin(angle);
+  const px = Math.round(-dz);
+  const pz = Math.round(dx);
+  for (let r = fromR; r <= toR; r += 0.4) {
+    const x = Math.floor(dx * r);
+    const z = Math.floor(dz * r);
+    world.setBlock(x, y, z, TIMBER);
+    world.setBlock(x + px, y, z + pz, TIMBER);
+  }
   rebuildVolume(world.island);
   updateIntegrity();
-  run.shards = 6;
+}
+
+/**
+ * Screenshot 1: first person, standing on a bridge just built out over the sky toward a crystal
+ * islet, with the rim under the feet already shivering red for its next slice.
+ */
+function stageBridgeView() {
+  beginPlay({ lock: false });
+  for (let index = 0; index < 7; index += 1) crumble.forceTick(world);
+  rebuildVolume(world.island);
+  updateIntegrity();
+
+  const islet = world.islets[0];
+  const angle = isletAngle(islet);
+  const crown = isletCrown(islet);
+  const dx = Math.cos(angle);
+  const dz = Math.sin(angle);
+
+  const rimX = Math.floor(dx * (crumble.radius() - 2));
+  const rimZ = Math.floor(dz * (crumble.radius() - 2));
+  const deck = (world.surfaceAt(rimX, rimZ) ?? 8) + 1;
+  buildBridge(angle, deck, crumble.radius() - 1, 26.5);
+
+  const standR = 23.5;
+  player.moveTo(dx * standR, deck + 1.0001, dz * standR);
+  player.lookAt(crown.x, crown.y + 1.5, crown.z);
+
+  run.shards = 4;
+  run.integrity = updateIntegrity();
   hud.setShards(run.shards);
-  hud.setNext(crumble.nextIn());
-  hotbar.select(4);
-  stageFlyView();
-  crumble.settle(0.35);
-} else if (shot === 'end') {
+  hotbar.select(3);
+
+  // Freeze the clock in its last second of warning so the shot is deterministic and the rim keeps
+  // shaking red while the shutter is open.
+  crumble.hold(0.8);
+  refreshNext();
+  crumble.settle(0.3);
+}
+
+/** Screenshot 3: the win, from the isle's remaining crown. */
+function stageSavedView() {
   beginPlay({ lock: false });
   for (let index = 0; index < 8; index += 1) crumble.forceTick(world);
   rebuildVolume(world.island);
   updateIntegrity();
+
+  const top = world.surfaceAt(0, 0) ?? 10;
+  player.moveTo(0.5, top + 1.0001, 0.5);
+  const crown = isletCrown(world.islets[0]);
+  player.lookAt(crown.x, crown.y + 2, crown.z);
+
   run.shards = RUN.shardGoal;
   run.seconds = 83;
   hud.setShards(run.shards);
-  hud.setNext(crumble.nextIn());
-  stageFlyView();
-  crumble.settle(0.2);
+  crumble.hold(1.4);
+  refreshNext();
+  crumble.settle(0.5);
   win();
 }
+
+/** Screenshot 4: the loss, with the isle nearly gone beneath the player's feet. */
+function stageFellView() {
+  beginPlay({ lock: false });
+  for (let index = 0; index < 17; index += 1) crumble.forceTick(world);
+  rebuildVolume(world.island);
+  updateIntegrity();
+
+  const top = world.surfaceAt(0, 0) ?? 8;
+  player.moveTo(0.5, top + 1.0001, 0.5);
+  const crown = isletCrown(world.islets[2]);
+  player.lookAt(crown.x, crown.y, crown.z);
+
+  run.shards = 3;
+  run.seconds = 96;
+  hud.setShards(run.shards);
+  crumble.hold(0.9);
+  refreshNext();
+  crumble.settle(0.4);
+  lose('You stepped off the last block and the sky took you.');
+}
+
+/**
+ * Staged screenshots: `start` is the title over a turning isle, `play` is the bridge view with the
+ * rim warned, `saved` is the win screen and `fell` the loss screen. All are the real game.
+ */
+if (shot === 'play') stageBridgeView();
+else if (shot === 'saved') stageSavedView();
+else if (shot === 'fell') stageFellView();
 
 if (boot) boot.remove();
 
@@ -391,6 +494,8 @@ window.__fallaway = {
   crumble,
   run,
   meshes,
+  warning,
+  audio,
   camera: stage.camera,
   sizes: world.volumes.map((volume) => volume.size),
   crystalBlocks: generated.crystalBlocks,

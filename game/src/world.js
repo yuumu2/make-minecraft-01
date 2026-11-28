@@ -2,7 +2,8 @@
 // world cell back to the volume that owns it (so an edit rebuilds just that volume's mesh), and
 // the top of a column for spawning. Everything outside every volume is air. A restart swaps in a
 // freshly generated set of volumes through load(), so the player, the crumble and the HUD all keep
-// working against one world handle.
+// working against one world handle. Building outward uses the same setBlock as any other edit, so a
+// bridge laid over the sky is real blocks in the island's volume.
 
 import { AIR, WORLD } from './config.js';
 
