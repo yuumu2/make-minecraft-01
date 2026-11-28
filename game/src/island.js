@@ -187,11 +187,21 @@ export function generateWorld(seed) {
 
   const volumes = [island, ...islets];
   let crystalBlocks = 0;
+  // Every crystal cell the seed made, in world coordinates: each one pays out a shard once, so a
+  // crystal mined from the hotbar and put back down can never be farmed for shards.
+  const crystalCells = new Set();
   for (const volume of volumes) {
-    for (let i = 0; i < volume.cells.length; i += 1) {
-      if (volume.cells[i] === CRYSTAL) crystalBlocks += 1;
+    const [ox, , oz] = volume.offset;
+    for (let y = WORLD.minY; y <= WORLD.maxY; y += 1) {
+      for (let z = 0; z < volume.size; z += 1) {
+        for (let x = 0; x < volume.size; x += 1) {
+          if (volume.get(x, y, z) !== CRYSTAL) continue;
+          crystalBlocks += 1;
+          crystalCells.add(`${ox + x},${y},${oz + z}`);
+        }
+      }
     }
   }
 
-  return { seed, island, islets, volumes, crystalBlocks };
+  return { seed, island, islets, volumes, crystalBlocks, crystalCells };
 }

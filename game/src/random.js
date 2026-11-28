@@ -54,6 +54,11 @@ export function fbm2(seed, x, y, octaves = 4) {
   return total / weight;
 }
 
+/** A fresh 32-bit seed for a restart. */
+export function randomSeed() {
+  return Math.floor(Math.random() * 4294967296) >>> 0;
+}
+
 /** An integer seed from a URL value, or a fresh one when it is missing or not a whole number. */
 export function seedFromParam(value) {
   const parsed = Number.parseInt(value ?? '', 10);

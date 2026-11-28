@@ -1,12 +1,22 @@
 // A block-world view over the generated volumes: world-space reads and writes, a lookup from a
 // world cell back to the volume that owns it (so an edit rebuilds just that volume's mesh), and
-// the top of a column for spawning. Everything outside every volume is air.
+// the top of a column for spawning. Everything outside every volume is air. A restart swaps in a
+// freshly generated set of volumes through load(), so the player and the crumble keep one world.
 
 import { AIR, WORLD } from './config.js';
 
 /** Wrap the generated island and islets in one world-space block API. */
 export function createBlockWorld(generated) {
-  const { volumes, island, islets } = generated;
+  let volumes = [];
+  let island = null;
+  let islets = [];
+
+  /** Adopt a new generation: a restart replaces the island under the same world handle. */
+  function load(next) {
+    volumes = next.volumes;
+    island = next.island;
+    islets = next.islets;
+  }
 
   /** The volume whose footprint holds this world cell, or null out in the sky. */
   function volumeAt(x, y, z) {
@@ -45,5 +55,31 @@ export function createBlockWorld(generated) {
   /** Is this world cell inside one of the volumes (so it could take a block)? */
   const isInside = (x, y, z) => volumeAt(x, y, z) !== null;
 
-  return { volumes, island, islets, getBlock, setBlock, surfaceAt, isInside };
+  load(generated);
+
+  return {
+    load,
+    get volumes() {
+      return volumes;
+    },
+    get island() {
+      return island;
+    },
+    get islets() {
+      return islets;
+    },
+    getBlock,
+    setBlock,
+    surfaceAt,
+    isInside,
+  };
+}
+
+/** How many solid blocks a volume holds right now: the island's remaining body. */
+export function countSolid(volume) {
+  let count = 0;
+  for (let i = 0; i < volume.cells.length; i += 1) {
+    if (volume.cells[i] !== AIR) count += 1;
+  }
+  return count;
 }

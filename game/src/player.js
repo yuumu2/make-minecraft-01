@@ -163,8 +163,6 @@ export function createPlayer(world, camera, input) {
     moveAxis('x', velocity.x * delta, canStep);
     moveAxis('z', velocity.z * delta, canStep);
     moveAxis('y', velocity.y * delta, canStep);
-
-    if (feet.y < -90) respawn();
   }
 
   function updateFly(delta) {
@@ -228,6 +226,13 @@ export function createPlayer(world, camera, input) {
     overlapsBody,
     respawn,
     feet,
+    /** Stand the body at a world position (feet), for the console and staged screenshots. */
+    moveTo(x, y, z) {
+      feet.set(x, y, z);
+      velocity.set(0, 0, 0);
+      grounded = false;
+      applyCamera();
+    },
     /** Point the view directly, for the console and staged screenshots. */
     setLook(nextYaw, nextPitch) {
       yaw = nextYaw;

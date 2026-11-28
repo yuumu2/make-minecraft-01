@@ -15,8 +15,18 @@ export function createInput(canvas) {
   let wheel = 0;
   let locked = false;
 
+  /**
+   * Ask for the pointer lock. Newer browsers return a promise that rejects when no user gesture is
+   * behind the call (a scripted click, for instance); a lost lock is harmless, so swallow it.
+   */
   const requestLock = () => {
-    if (!locked && canvas.requestPointerLock) canvas.requestPointerLock();
+    if (locked || !canvas.requestPointerLock) return;
+    try {
+      const request = canvas.requestPointerLock();
+      if (request && typeof request.catch === 'function') request.catch(() => {});
+    } catch {
+      // The lock stays off; keyboard and mouse look fall back to the ungrabbed canvas.
+    }
   };
 
   /** A lost focus should not leave a key or a look delta stuck down. */
@@ -70,6 +80,8 @@ export function createInput(canvas) {
   return {
     held,
     isLocked: () => locked,
+    /** Ask for the pointer lock; only a user gesture (a click or a key) may grant it. */
+    requestLock,
     onLockChange(listener) {
       lockListeners.push(listener);
     },

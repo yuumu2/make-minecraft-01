@@ -68,6 +68,12 @@ export function createHotbar(atlas) {
   refresh();
 
   return {
+    /** Back to the starter pack and the first slot, for a fresh round. */
+    reset() {
+      for (const id of HOTBAR) counts.set(id, START_COUNTS[id] ?? 0);
+      selected = 0;
+      refresh();
+    },
     /** Step the selection by one slot, wrapping around. */
     step(direction) {
       select(selected + direction);

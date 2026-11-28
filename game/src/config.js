@@ -82,3 +82,38 @@ export const CAMERA = {
 /** The debug fly camera's speed in blocks per second, and the multiplier while Shift is held. */
 export const FLY_SPEED = 16;
 export const FLY_BOOST = 34;
+
+/** The run: how many crystal shards save the isle, and the height a fall becomes a loss. */
+export const RUN = {
+  shardGoal: 10,
+  fallY: -22,
+};
+
+/**
+ * The crumble: the island's safe radius (blocks from its centre) starts wide, then every tick of
+ * the clock it loses a slice, and the wait between ticks shortens. Twenty ticks take the radius
+ * from the rim to nothing in about 100 seconds.
+ */
+export const CRUMBLE = {
+  startRadius: 26,
+  step: 1.3,
+  firstDelay: 8,
+  delayFactor: 0.95,
+  minDelay: 2.6,
+};
+
+/** The falling chunks the crumble sheds: how many can fly at once, and how they fall. */
+export const DEBRIS = {
+  capacity: 240,
+  gravity: 17,
+  life: 3.2,
+};
+
+/** Each block kind's average colour, for the tint of a falling crumble chunk. */
+export const BLOCK_TINTS = {
+  [TURF]: 0x5c9c45,
+  [DIRT]: 0x7b5333,
+  [STONE]: 0x7b7f8b,
+  [TIMBER]: 0x7a522f,
+  [CRYSTAL]: 0x48c4cd,
+};
