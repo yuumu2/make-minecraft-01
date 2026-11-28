@@ -1,6 +1,7 @@
 // The hotbar: turf, dirt, stone, timber and crystal slots, each showing the block's side texture
 // from the atlas and how many of that block are carried. Selection is the number keys or the wheel;
-// mining adds to a count, placing spends it. The DOM is painted once and only the counts change.
+// mining adds to a count, placing spends it, and a fresh round refills the starter pack. The DOM is
+// painted once and only the counts and the selected slot change.
 
 import { ATLAS_TILE_PIXELS, BLOCKS, HOTBAR, START_COUNTS } from './config.js';
 

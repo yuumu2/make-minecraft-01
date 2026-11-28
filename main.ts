@@ -1,17 +1,16 @@
-// A working make-minecraft-01 entry (Node 22, standard library only): the game is this directory's
-// game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
-// modules, no library and no network request), and the program hands it in. It copies game/ and
-// screenshots/ from beside this file to /output and writes /output/dossier.json, the summary the
-// judge reads, with the vendored make.fun library. A starting point, not a winner: Pocket Quarry, a
-// plain 2D canvas block sandbox: dig down through the ground, place blocks and bring up six gems, with
-// one plain twist (sand falls when nothing holds it up), a title screen, a gem count and a clock, lava
-// to lose in and a restart, flat colours and no sound. Build your own voxel sandbox with a twist (2D or
-// 3D, any library you vendor under game/, or none), put your 3 or 4 PNG or JPEG screenshots
-// in screenshots/ (the first by name is the cover) and run it.
+// The hand-in program for FALLAWAY ISLE (Node 22+, standard library only). The game is this
+// repository's game/ folder: plain static files a desktop browser loads offline (index.html and its
+// ES modules, with three.js vendored as game/vendor/three.module.min.js), so there is no build step.
+// This program copies game/ and screenshots/ from beside itself to /output and writes
+// /output/dossier.json with the kit's library, which is the summary the judge reads.
 //
-// Serve it locally with `node serve.ts`, then open http://localhost:8080.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
+//
+// The game it hands in: a seeded voxel sky island at dusk. The player walks, mines and builds in
+// first person while a crumble clock sheds the island's rim into the sky on an accelerating
+// schedule; mining a natural crystal block banks a shard, ten shards save the isle, a fall or an
+// empty island ends it, and both end screens offer a fresh seed.
 
 import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -21,15 +20,15 @@ import { buildDossier } from './vendor/makefun-game.ts';
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
+// The whole hand-in sits in /output: the game, its screenshots and the dossier beside them.
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
 mkdirSync(join(out, 'screenshots'), { recursive: true });
 if (existsSync(join(here, 'screenshots'))) cpSync(join(here, 'screenshots'), join(out, 'screenshots'), { recursive: true });
 
-// The scorer's own caps (reference/gate.json): only text_max_bytes shapes the bytes; the others refuse an entry the
-// scorer would refuse (more than 4 screenshots or one over 256 KiB; more than 993 files in game/ or 48 MiB of game
-// files, in all, or a path under game/ over 1000 bytes: game/ counts beside /output's own 1000-entry cap, its
-// screenshots/ and dossier.json).
+// Leave the scorer's own caps in place (reference/gate.json shapes them): at most 4 screenshots of
+// 256 KiB each, at most 993 files and 48 MiB under game/, and no game path over 1000 bytes. The
+// dossier text itself is capped at 160 KiB.
 writeFileSync(
   join(out, 'dossier.json'),
   buildDossier(out, {

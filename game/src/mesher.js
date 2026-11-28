@@ -1,6 +1,7 @@
 // Turns a voxel volume into one three.js BufferGeometry: a quad for every block face that touches
-// air, with the atlas tile that face uses and a baked ambient-occlusion tint at each corner. Neighbour
-// lookups treat everything outside the volume as air, so the island's rim and underside are solid faces.
+// air, with the atlas tile that face uses and a baked ambient-occlusion tint at each corner. The
+// neighbour lookups treat everything outside the volume as air, so the isle's rim and underside
+// are solid faces — the same code re-meshes it every time the crumble sheds a slice.
 
 import * as THREE from 'three';
 import { AIR, BLOCKS, WORLD } from './config.js';

@@ -1,5 +1,6 @@
 // What the crosshair is on: a grid walk from the eye along the view direction to the first solid
-// block within reach, plus the wireframe box that marks that block in the scene.
+// block within reach — turf, stone, crystal or a block the player set down — plus the wireframe
+// box that marks that block in the scene.
 
 import * as THREE from 'three';
 import { AIR } from './config.js';

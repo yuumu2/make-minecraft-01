@@ -1,6 +1,6 @@
 // The one place FALLAWAY ISLE's numbers and block kinds live: the island's size and core depth,
 // the vertical world bounds, the atlas tile for each block face, the player's body and reach,
-// and the staging camera. Units are blocks; positions are in blocks too.
+// the staging camera, and the run's crumble clock. Units are blocks; positions are in blocks too.
 
 /** The island's footprint, in blocks, across the sky. */
 export const ISLAND = {
@@ -92,7 +92,7 @@ export const RUN = {
 /**
  * The crumble: the island's safe radius (blocks from its centre) starts wide, then every tick of
  * the clock it loses a slice, and the wait between ticks shortens. Twenty ticks take the radius
- * from the rim to nothing in about 100 seconds.
+ * from the rim to nothing in about 110 seconds.
  */
 export const CRUMBLE = {
   startRadius: 26,

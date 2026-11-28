@@ -1,5 +1,6 @@
 // The stage: renderer, camera, lights and a dusk sky built from a canvas gradient and canvas-drawn
-// stars, plus window resizing. It knows nothing about blocks; main.js adds the island to the scene.
+// stars, plus window resizing. It knows nothing about blocks or the crumble; main.js adds the isle
+// and its falling chunks to the scene.
 
 import * as THREE from 'three';
 import { CAMERA } from './config.js';

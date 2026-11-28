@@ -1,6 +1,6 @@
-// The block look: one 8-tile atlas painted pixel by pixel on a canvas (no image files), then handed
-// to three.js as a nearest-filtered texture. Tiles: turf top, turf side, dirt, stone, timber side,
-// timber rings, crystal, and a dark stone variant kept for later block art.
+// The block look: one 8-tile atlas painted pixel by pixel on a canvas, never an image file, then
+// handed to three.js as a nearest-filtered texture. Tiles, in order: turf top, turf side, dirt,
+// stone, timber side, timber rings, crystal, and a dark stone variant kept for later block art.
 
 import * as THREE from 'three';
 import { ATLAS_TILE_PIXELS, ATLAS_TILES } from './config.js';

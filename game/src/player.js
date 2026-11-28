@@ -1,6 +1,7 @@
 // The person on the isle: a first-person body that walks under gravity and collides with blocks
 // one axis at a time, plus the free-fly staging camera on F for looking the world over. The camera
-// eye rides the body, and mouse movement (pointer-locked) turns the view.
+// eye rides the body, and mouse movement (pointer-locked) turns the view. A fall is not corrected
+// here: main.js turns a body below the isle into a lost round.
 
 import * as THREE from 'three';
 import { AIR, FLY_BOOST, FLY_SPEED, PLAYER } from './config.js';
@@ -195,6 +196,7 @@ export function createPlayer(world, camera, input) {
     flying = next;
   }
 
+  /** Put the body back on the current isle's surface, for a restart or the console. */
   function respawn() {
     feet.copy(findSpawn(world));
     velocity.set(0, 0, 0);

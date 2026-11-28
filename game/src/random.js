@@ -1,6 +1,6 @@
-// Seeded randomness for FALLAWAY ISLE: a small deterministic generator for every random choice the
-// world and its textures make, and smooth 2D value noise (plus fBm) so the same seed always builds
-// the same island. No Math.random is used anywhere in generation.
+// Seeded randomness for FALLAWAY ISLE: one small deterministic generator for every random choice
+// the world and its textures make, and smooth 2D value noise (plus fBm) so the same seed always
+// builds the same island. Generation never calls Math.random; only a restart asks for a fresh seed.
 
 /** A mulberry32 generator: call it for the next float in [0, 1). */
 export function createRandom(seed) {

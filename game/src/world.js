@@ -1,7 +1,8 @@
 // A block-world view over the generated volumes: world-space reads and writes, a lookup from a
 // world cell back to the volume that owns it (so an edit rebuilds just that volume's mesh), and
 // the top of a column for spawning. Everything outside every volume is air. A restart swaps in a
-// freshly generated set of volumes through load(), so the player and the crumble keep one world.
+// freshly generated set of volumes through load(), so the player, the crumble and the HUD all keep
+// working against one world handle.
 
 import { AIR, WORLD } from './config.js';
 

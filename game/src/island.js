@@ -1,7 +1,7 @@
 // FALLAWAY ISLE's world generation, all from a seed: the 56x56 heightmap island sitting on a tapering
 // stone core, crystal veins buried in that core with a few glinting on the underside, and three small
 // floating islets that each hold crystal. Every volume is a flat Uint8Array of block ids; nothing here
-// knows what a mesh or a renderer is.
+// knows what a mesh or a renderer is, and the crumble clears cells straight on the volume it is given.
 
 import { AIR, CRYSTAL, DIRT, ISLAND, STONE, TURF, WORLD } from './config.js';
 import { createRandom, fbm2 } from './random.js';
