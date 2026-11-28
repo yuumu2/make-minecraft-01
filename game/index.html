@@ -3,14 +3,30 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pocket Quarry</title>
+<link rel="icon" href="data:,">
+<title>CRUMBLE ISLE — a voxel sky island</title>
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #11141b; }
-  #game { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; touch-action: none; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0a1024; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+  #ui { position: fixed; inset: 0; pointer-events: none; color: #f3ead9; font-family: "Trebuchet MS", "Segoe UI", sans-serif; }
+  #title { position: absolute; top: 22px; left: 26px; }
+  #title h1 { margin: 0; font-size: clamp(24px, 3.4vw, 44px); letter-spacing: 0.12em; font-weight: 800; text-shadow: 0 3px 0 #4a2c22, 0 0 26px rgba(255, 170, 110, 0.35); }
+  #title p { margin: 6px 0 0; font-size: 12px; letter-spacing: 0.22em; text-transform: uppercase; color: #d9b48d; }
+  #hint { position: absolute; left: 26px; bottom: 20px; font-size: 12px; line-height: 1.7; letter-spacing: 0.06em; color: #cbb9a6; text-shadow: 0 1px 3px #000; }
+  #hint b { color: #ffd9a8; font-weight: 600; }
+  #boot { position: fixed; inset: 0; display: grid; place-items: center; background: #0a1024; color: #ffd9a8; font: 600 14px/1.5 "Trebuchet MS", sans-serif; letter-spacing: 0.28em; z-index: 2; }
 </style>
 </head>
 <body>
-<canvas id="game" aria-label="Pocket Quarry: dig through the block ground, place blocks and bring up six gems"></canvas>
+<canvas id="game" aria-label="CRUMBLE ISLE: a floating voxel sky island over a dusk sky"></canvas>
+<div id="ui">
+  <div id="title"><h1>CRUMBLE ISLE</h1><p>a floating island, seed <span id="seed-label">…</span></p></div>
+  <div id="hint"><b>Click</b> to look &nbsp;·&nbsp; <b>WASD</b> fly &nbsp;·&nbsp; <b>Space / C</b> rise, sink &nbsp;·&nbsp; <b>Shift</b> faster</div>
+</div>
+<div id="boot">CARVING THE ISLE…</div>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js" } }
+</script>
 <script type="module" src="./src/main.js"></script>
 </body>
 </html>

@@ -1,90 +1,67 @@
-// Boot and the one loop: input is read every frame, the game advances in fixed 1/60 s steps and the
-// renderer paints what is there. Title, play, paused, won and lost screens.
-//
-// ?seed=N fixes the world. ?shot=start|play|end (with &seed=N) stages that scene instead of running
-// the loop, paints it twice and sets window.__shotReady for a screenshot.
-import { BEST_KEY, STEP, VIEW } from './config.js';
-import { createRandom } from './random.js';
-import { createGame, MODE_LOST, MODE_PAUSED, MODE_PLAY, MODE_TITLE, MODE_WON } from './game.js';
-import { ACTION_CONFIRM, ACTION_PAUSE, createInput } from './input.js';
-import { createRenderer } from './render.js';
-import { stageShot } from './shots.js';
+// Boot and the frame loop: pick the seed, generate the island and its islets, build one mesh per
+// volume, add them to the stage and fly the camera over the sky island. The first two painted frames
+// set window.__crumbleReady so a screenshot tool knows the render is real.
 
-const MAX_FRAME = 0.25;
+import * as THREE from 'three';
+import { CAMERA } from './config.js';
+import { generateWorld } from './island.js';
+import { buildBlockAtlas } from './textures.js';
+import { buildVolumeGeometry } from './mesher.js';
+import { createStage } from './scene.js';
+import { createFlyControls } from './controls.js';
+import { seedFromParam } from './random.js';
+
 const params = new URLSearchParams(window.location.search);
-const shot = params.get('shot');
-const seedParam = Number.parseInt(params.get('seed') ?? '', 10);
-const seed = Number.isInteger(seedParam) ? seedParam : Math.floor(Math.random() * 4294967296);
-
+const seed = seedFromParam(params.get('seed'));
 const canvas = document.getElementById('game');
-const game = createGame(createRandom(seed));
-const renderer = createRenderer(canvas);
+const boot = document.getElementById('boot');
+const seedLabel = document.getElementById('seed-label');
 
-function readBest() {
-  try {
-    return Number.parseInt(window.localStorage.getItem(BEST_KEY) ?? '0', 10) || 0;
-  } catch {
-    return 0;
-  }
+let stage;
+try {
+  stage = createStage(canvas, seed);
+} catch (error) {
+  if (boot) boot.textContent = `This island needs WebGL, which the browser could not start. (${error.message})`;
+  throw error;
 }
 
-function runShot(name) {
-  const best = stageShot(name, game);
-  const mouse = { x: VIEW.width / 2 + 40, y: VIEW.height / 2 + 30 };
-  let painted = 0;
-  function paint() {
-    renderer.draw(game, mouse, best);
-    painted += 1;
-    if (painted < 2) requestAnimationFrame(paint);
-    else window.__shotReady = true;
-  }
-  requestAnimationFrame(paint);
+const world = generateWorld(seed);
+const atlas = buildBlockAtlas(seed);
+const material = new THREE.MeshLambertMaterial({ map: atlas, vertexColors: true });
+
+for (const volume of world.volumes) {
+  const geometry = buildVolumeGeometry(volume, volume.offset);
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = volume === world.island ? 'island' : 'islet';
+  mesh.matrixAutoUpdate = false;
+  mesh.updateMatrix();
+  stage.scene.add(mesh);
 }
 
-function runGame() {
-  const input = createInput(canvas, VIEW);
-  let best = readBest();
-  let accumulator = 0;
-  let last = performance.now();
+const controls = createFlyControls(stage.camera, canvas);
 
-  function finish() {
-    if (game.run.mode === MODE_WON && (best === 0 || game.run.time < best)) {
-      best = Math.floor(game.run.time);
-      try {
-        window.localStorage.setItem(BEST_KEY, String(best));
-      } catch {
-        // Storage can be off: the best time then lasts this visit only.
-      }
-    }
-  }
+if (seedLabel) seedLabel.textContent = String(seed);
+if (boot) boot.remove();
 
-  function frame(now) {
-    requestAnimationFrame(frame);
-    accumulator += Math.min((now - last) / 1000, MAX_FRAME);
-    last = now;
-    const actions = input.takeActions();
-    const { run } = game;
-    if (actions & ACTION_CONFIRM && (run.mode === MODE_TITLE || run.mode === MODE_WON || run.mode === MODE_LOST)) {
-      game.reset();
-      run.mode = MODE_PLAY;
-      input.takeClicks();
-    } else if (actions & ACTION_PAUSE && run.mode === MODE_PLAY) run.mode = MODE_PAUSED;
-    else if (actions & (ACTION_PAUSE | ACTION_CONFIRM) && run.mode === MODE_PAUSED) run.mode = MODE_PLAY;
-    while (accumulator >= STEP) {
-      const clicks = input.takeClicks();
-      const before = run.mode;
-      game.step(STEP, { move: input.move(), jump: input.jump(), slot: input.takeSlot(), dig: clicks.dig, place: clicks.place, mouse: input.mouse });
-      if (before === MODE_PLAY && run.mode !== MODE_PLAY && run.mode !== MODE_PAUSED) finish();
-      accumulator -= STEP;
-    }
-    renderer.draw(game, input.mouse, best);
-  }
+const clock = new THREE.Clock();
+let painted = 0;
 
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden && game.run.mode === MODE_PLAY) game.run.mode = MODE_PAUSED;
-  });
+function frame() {
+  const delta = Math.min(clock.getDelta(), 0.05);
+  controls.update(delta);
+  stage.renderer.render(stage.scene, stage.camera);
+  painted += 1;
+  if (painted === 2) window.__crumbleReady = true;
   requestAnimationFrame(frame);
 }
 
-if (shot) runShot(shot);
-else runGame();
+stage.camera.position.fromArray(CAMERA.start);
+requestAnimationFrame(frame);
+
+// A small handle for checking the generated world from the console or a test page.
+window.__crumble = {
+  seed,
+  sizes: world.volumes.map((volume) => volume.size),
+  crystalBlocks: world.crystalBlocks,
+  camera: stage.camera,
+};
