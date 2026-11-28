@@ -1,6 +1,6 @@
-// The one place CRUMBLE ISLE's numbers and block kinds live: the island's size and core depth,
-// the vertical world bounds, the atlas tile for each block face and the seed of the fixed camera.
-// Units are blocks; the camera's start is in blocks too.
+// The one place FALLAWAY ISLE's numbers and block kinds live: the island's size and core depth,
+// the vertical world bounds, the atlas tile for each block face, the player's body and reach,
+// and the staging camera. Units are blocks; positions are in blocks too.
 
 /** The island's footprint, in blocks, across the sky. */
 export const ISLAND = {
@@ -38,14 +38,39 @@ export const BLOCKS = [
   { name: 'Crystal', top: 6, side: 6, bottom: 6 },
 ];
 
-/** The blocks the hotbar will hold, in order: turf, dirt, stone, timber, crystal. */
+/** The blocks the hotbar holds, in order: turf, dirt, stone, timber, crystal. */
 export const HOTBAR = [TURF, DIRT, STONE, TIMBER, CRYSTAL];
+
+/**
+ * What the player starts carrying. The island itself has no timber, so the hotbar must hand out a
+ * starter stack of each kind: building is part of play from the first click, and every slot can be
+ * spent and refilled by mining.
+ */
+export const START_COUNTS = {
+  [TURF]: 24,
+  [DIRT]: 24,
+  [STONE]: 24,
+  [TIMBER]: 12,
+  [CRYSTAL]: 6,
+};
 
 /** How many atlas tiles wide the texture strip is; every tile is TILE x TILE pixels. */
 export const ATLAS_TILES = 8;
 export const ATLAS_TILE_PIXELS = 16;
 
-/** Where the free camera starts and what it first frames. */
+/** The player: a 0.6-wide, 1.8-tall body with its eyes at 1.62 blocks, and a 5.5-block reach. */
+export const PLAYER = {
+  halfWidth: 0.3,
+  height: 1.8,
+  eye: 1.62,
+  walkSpeed: 4.6,
+  sprintSpeed: 7.4,
+  jumpSpeed: 8.2,
+  gravity: 26,
+  reach: 5.5,
+};
+
+/** Where the staging camera starts and what it frames; the player spawns on the island's surface. */
 export const CAMERA = {
   start: [64, 13, 60],
   target: [0, -5, 0],
@@ -54,6 +79,6 @@ export const CAMERA = {
   far: 700,
 };
 
-/** The fly camera's speed in blocks per second, and the multiplier while Shift is held. */
+/** The debug fly camera's speed in blocks per second, and the multiplier while Shift is held. */
 export const FLY_SPEED = 16;
 export const FLY_BOOST = 34;

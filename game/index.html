@@ -3,8 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0a1024">
 <link rel="icon" href="data:,">
-<title>CRUMBLE ISLE — a voxel sky island</title>
+<title>FALLAWAY ISLE — a voxel sky island</title>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #0a1024; }
   #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
@@ -14,16 +15,38 @@
   #title p { margin: 6px 0 0; font-size: 12px; letter-spacing: 0.22em; text-transform: uppercase; color: #d9b48d; }
   #hint { position: absolute; left: 26px; bottom: 20px; font-size: 12px; line-height: 1.7; letter-spacing: 0.06em; color: #cbb9a6; text-shadow: 0 1px 3px #000; }
   #hint b { color: #ffd9a8; font-weight: 600; }
+  #mode { position: absolute; top: 26px; right: 26px; padding: 6px 11px; border-radius: 999px; border: 1px solid rgba(120, 220, 230, 0.4); background: rgba(14, 24, 34, 0.55); color: #9fe4ea; font-size: 10px; letter-spacing: 0.2em; text-transform: uppercase; }
+  #mode[hidden] { display: none; }
+  #crosshair { position: absolute; left: 50%; top: 50%; width: 16px; height: 16px; transform: translate(-50%, -50%); }
+  #crosshair::before, #crosshair::after { content: ""; position: absolute; background: #fff; border-radius: 1px; box-shadow: 0 0 0 1px rgba(10, 10, 20, 0.7); }
+  #crosshair::before { left: 7px; top: 0; width: 2px; height: 16px; }
+  #crosshair::after { left: 0; top: 7px; width: 16px; height: 2px; }
+  #held { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); font-size: 11px; letter-spacing: 0.22em; text-transform: uppercase; color: #ffd9a8; text-shadow: 0 1px 4px #000; }
+  #hotbar { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; gap: 6px; padding: 6px; border-radius: 12px; border: 1px solid rgba(255, 214, 160, 0.22); background: rgba(18, 12, 24, 0.55); backdrop-filter: blur(3px); }
+  .slot { position: relative; width: 58px; height: 58px; border-radius: 7px; border: 1px solid rgba(255, 220, 180, 0.18); background: rgba(0, 0, 0, 0.28); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06); transition: border-color 0.12s, box-shadow 0.12s; }
+  .slot .icon { position: absolute; inset: 7px; width: 44px; height: 44px; image-rendering: pixelated; border-radius: 3px; }
+  .slot .key { position: absolute; left: 5px; top: 2px; font-size: 9px; letter-spacing: 0.05em; color: #cbb9a6; text-shadow: 0 1px 2px #000; }
+  .slot .count { position: absolute; right: 5px; bottom: 2px; font-size: 13px; font-weight: 700; color: #f7ecd9; text-shadow: 0 1px 3px #000, 0 0 2px #000; }
+  .slot.empty .icon { opacity: 0.42; }
+  .slot.empty .count { color: #8d8175; }
+  .slot.selected { border-color: #ffd9a8; box-shadow: 0 0 0 2px rgba(255, 217, 168, 0.4), 0 0 20px rgba(255, 180, 110, 0.4); }
+  #lookhint { position: absolute; left: 50%; top: 57%; transform: translateX(-50%); padding: 9px 18px; border-radius: 999px; border: 1px solid rgba(255, 217, 168, 0.38); background: rgba(20, 14, 26, 0.62); color: #ffd9a8; font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase; white-space: nowrap; }
+  #lookhint[hidden] { display: none; }
   #boot { position: fixed; inset: 0; display: grid; place-items: center; background: #0a1024; color: #ffd9a8; font: 600 14px/1.5 "Trebuchet MS", sans-serif; letter-spacing: 0.28em; z-index: 2; }
 </style>
 </head>
 <body>
-<canvas id="game" aria-label="CRUMBLE ISLE: a floating voxel sky island over a dusk sky"></canvas>
+<canvas id="game" aria-label="FALLAWAY ISLE: a floating voxel sky island over a dusk sky"></canvas>
 <div id="ui">
-  <div id="title"><h1>CRUMBLE ISLE</h1><p>a floating island, seed <span id="seed-label">…</span></p></div>
-  <div id="hint"><b>Click</b> to look &nbsp;·&nbsp; <b>WASD</b> fly &nbsp;·&nbsp; <b>Space / C</b> rise, sink &nbsp;·&nbsp; <b>Shift</b> faster</div>
+  <div id="title"><h1>FALLAWAY ISLE</h1><p>a sky island adrift at dusk, seed <span id="seed-label">…</span></p></div>
+  <div id="mode" hidden>fly · debug view</div>
+  <div id="hint"><b>WASD</b> walk &nbsp;·&nbsp; <b>Space</b> jump &nbsp;·&nbsp; <b>Shift</b> sprint<br><b>Left click</b> mine &nbsp;·&nbsp; <b>Right click</b> place &nbsp;·&nbsp; <b>1–5 / wheel</b> block &nbsp;·&nbsp; <b>F</b> fly</div>
+  <div id="crosshair"></div>
+  <div id="held">Turf</div>
+  <div id="hotbar"></div>
+  <div id="lookhint">Click to take the controls</div>
 </div>
-<div id="boot">CARVING THE ISLE…</div>
+<div id="boot">CALLING UP THE ISLE…</div>
 <script type="importmap">
 { "imports": { "three": "./vendor/three.module.min.js" } }
 </script>

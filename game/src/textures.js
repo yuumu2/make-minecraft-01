@@ -137,7 +137,7 @@ function drawCrystal(context, tile, random) {
   }
 }
 
-/** Paint the unused eighth tile: dark stone with a crystal fleck, the base for later art. */
+/** Paint the unused eighth tile: dark stone with a crystal fleck, the base for later block art. */
 function drawDarkStone(context, tile, random) {
   drawStone(context, tile, random);
   context.fillStyle = 'rgba(20, 24, 34, 0.35)';

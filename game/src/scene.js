@@ -112,6 +112,7 @@ export function createStage(canvas, seed) {
   function resize() {
     const width = window.innerWidth;
     const height = window.innerHeight;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();

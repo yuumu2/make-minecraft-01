@@ -1,6 +1,6 @@
-// Seeded randomness for the island: a small deterministic generator for every random choice the
-// world makes, and smooth 2D value noise (plus fBm) so the same seed always builds the same island.
-// No Math.random is used anywhere in generation.
+// Seeded randomness for FALLAWAY ISLE: a small deterministic generator for every random choice the
+// world and its textures make, and smooth 2D value noise (plus fBm) so the same seed always builds
+// the same island. No Math.random is used anywhere in generation.
 
 /** A mulberry32 generator: call it for the next float in [0, 1). */
 export function createRandom(seed) {
@@ -54,7 +54,7 @@ export function fbm2(seed, x, y, octaves = 4) {
   return total / weight;
 }
 
-/** An integer seed from a URL value, or a random one when it is missing or not a whole number. */
+/** An integer seed from a URL value, or a fresh one when it is missing or not a whole number. */
 export function seedFromParam(value) {
   const parsed = Number.parseInt(value ?? '', 10);
   if (Number.isInteger(parsed)) return parsed >>> 0;

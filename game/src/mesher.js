@@ -2,17 +2,17 @@
 // air, with the atlas tile that face uses and a baked ambient-occlusion tint at each corner. Neighbour
 // lookups treat everything outside the volume as air, so the island's rim and underside are solid faces.
 
-import { AIR, BLOCKS, WORLD } from './config.js';
 import * as THREE from 'three';
+import { AIR, BLOCKS, WORLD } from './config.js';
 
 const ATLAS_WIDTH = 8;
 const UV_INSET_X = 0.002;
 const UV_INSET_Y = 0.03;
 
 /**
- * The six faces, each with its outward direction, four corners in counter-clockwise order seen from
- * outside, and the axes its texture runs along. Corners start bottom-left, so UVs are (0,0) (1,0)
- * (1,1) (0,1).
+ * The six faces, each with its outward direction, its texture axes and four corners in
+ * counter-clockwise order seen from outside. Corners start bottom-left along (u, v), so their UVs
+ * are (0,0) (1,0) (1,1) (0,1) and a corner's texture-side neighbours follow from its index.
  */
 const FACES = [
   { dir: [1, 0, 0], u: [0, 0, -1], v: [0, 1, 0], corners: [[1, 0, 1], [1, 0, 0], [1, 1, 0], [1, 1, 1]] },
@@ -24,6 +24,7 @@ const FACES = [
 ];
 
 const CORNER_UV = [[0, 0], [1, 0], [1, 1], [0, 1]];
+const CORNER_SIDE = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
 
 /** The atlas tile a block shows on a face whose outward normal is `dir`. */
 function tileFor(id, dir) {
@@ -33,10 +34,13 @@ function tileFor(id, dir) {
   return block.side;
 }
 
-/** How dark a face corner is, from 1 (unoccluded) to about 0.62 (pinned by two blocking neighbours). */
-function cornerShade(volume, x, y, z, face, corner) {
-  const du = corner[0] === 0 ? -1 : 1;
-  const dv = corner[1] === 0 ? -1 : 1;
+/**
+ * How dark a face corner is, from 1 (unoccluded) to about 0.62 (pinned by two blocking neighbours).
+ * The neighbours are read one cell out from the face along its outward normal, offset by the
+ * corner's position along the face's own u and v axes.
+ */
+function cornerShade(volume, x, y, z, face, cornerIndex) {
+  const [du, dv] = CORNER_SIDE[cornerIndex];
   const [nx, ny, nz] = face.dir;
   const [ux, uy, uz] = face.u;
   const [vx, vy, vz] = face.v;
@@ -81,7 +85,7 @@ export function buildVolumeGeometry(volume, offset = [0, 0, 0]) {
               u0 + (u1 - u0) * CORNER_UV[corner][0],
               UV_INSET_Y + (1 - UV_INSET_Y * 2) * CORNER_UV[corner][1],
             );
-            const shade = cornerShade(volume, x, y, z, face, face.corners[corner]);
+            const shade = cornerShade(volume, x, y, z, face, corner);
             colors.push(shade, shade, shade);
           }
           indices.push(base, base + 1, base + 2, base, base + 2, base + 3);

@@ -1,4 +1,4 @@
-// CRUMBLE ISLE's world generation, all from a seed: the 56x56 heightmap island sitting on a tapering
+// FALLAWAY ISLE's world generation, all from a seed: the 56x56 heightmap island sitting on a tapering
 // stone core, crystal veins buried in that core with a few glinting on the underside, and three small
 // floating islets that each hold crystal. Every volume is a flat Uint8Array of block ids; nothing here
 // knows what a mesh or a renderer is.
@@ -9,7 +9,11 @@ import { createRandom, fbm2 } from './random.js';
 const SPAN = WORLD.maxY - WORLD.minY + 1;
 const EMPTY = -32768;
 
-/** One voxel volume: its cells, the world origin of cell (0,0,0), and each column's top and bottom. */
+/**
+ * One voxel volume: its cells, the world origin of its footprint, and each column's top and bottom.
+ * Cells are indexed with world y (config's vertical bounds) and local x/z, so `offset` only shifts
+ * the footprint across the sky.
+ */
 function createVolume(size, x0, z0) {
   const cells = new Uint8Array(size * size * SPAN);
   const tops = new Int16Array(size * size).fill(EMPTY);
