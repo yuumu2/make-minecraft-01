@@ -401,20 +401,24 @@ function stageBridgeView() {
   rebuildVolume(world.island);
   updateIntegrity();
 
-  const islet = world.islets[0];
+  // The high islet is the one worth framing: its crown sits above the bridge deck, so the planks
+  // lead the eye up to the crystal spire instead of ending under the horizon.
+  const islet = world.islets[1];
   const angle = isletAngle(islet);
   const crown = isletCrown(islet);
   const dx = Math.cos(angle);
   const dz = Math.sin(angle);
 
-  const rimX = Math.floor(dx * (crumble.radius() - 2));
-  const rimZ = Math.floor(dz * (crumble.radius() - 2));
-  const deck = (world.surfaceAt(rimX, rimZ) ?? 8) + 1;
-  buildBridge(angle, deck, crumble.radius() - 1, 26.5);
+  const standR = 8;
+  const deck = (world.surfaceAt(Math.floor(dx * standR), Math.floor(dz * standR)) ?? 8) + 1;
+  buildBridge(angle, deck, 6, 28);
 
-  const standR = 23.5;
   player.moveTo(dx * standR, deck + 1.0001, dz * standR);
   player.lookAt(crown.x, crown.y + 1.5, crown.z);
+  // The islet floats well above the eye, so the view tilts down from it: the planks, the turf at
+  // the rim and the doomed red band then share one frame with the spire.
+  const view = player.look();
+  player.setLook(view.yaw, view.pitch - 0.35);
 
   run.shards = 4;
   run.integrity = updateIntegrity();
