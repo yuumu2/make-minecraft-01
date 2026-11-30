@@ -1,122 +1,60 @@
-// The one place FALLAWAY ISLE's numbers and block kinds live: the island's size and core depth,
-// the vertical world bounds, the atlas tile for each block face, the player's body and reach,
-// the staging camera, the crumble clock and the two seconds of premonition before each slice.
-// Units are blocks; positions are in blocks too.
+// Tuning constants for FALLAWAY ISLE. Everything that changes how the game feels lives here.
 
-/** The island's footprint, in blocks, across the sky. */
-export const ISLAND = {
-  size: 56,
-  surfaceY: 9,
-  coreDepth: 28,
-  crystalClusters: 14,
-  isletCount: 3,
+export const SEED = 7;
+export const SHARDS_TO_WIN = 10;
+
+export const PLAYER = {
+  height: 1.8,
+  eye: 1.6,
+  radius: 0.3,
+  walk: 4.3,
+  sprint: 7.0,
+  jump: 7.4,
+  gravity: 23,
+  reach: 6,
 };
 
-/** The vertical extent every voxel volume shares. */
-export const WORLD = {
-  minY: -34,
-  maxY: 26,
+export const SHED = {
+  first: 8.5,        // seconds before the first rim falls
+  min: 3.0,          // the fastest the schedule gets
+  speedUp: 0.93,     // each shed shortens the next interval by this much
+  telegraph: 2.0,    // seconds of trembling red warning before a shed
+  radiusStep: 0.62,  // how much the safe radius shrinks each shed
+  base: 26,          // blocks torn away in the first shed
+  growth: 2,         // extra blocks per later shed
+  minRadius: 0.8,
 };
 
-/** Air stands for every empty cell, and for everything outside a volume. */
-export const AIR = 0;
-export const TURF = 1;
-export const DIRT = 2;
-export const STONE = 3;
-export const TIMBER = 4;
-export const CRYSTAL = 5;
+export const BLOCK = {
+  AIR: 0,
+  GRASS: 1,
+  DIRT: 2,
+  STONE: 3,
+  TIMBER: 4,
+  CRYSTAL: 5,
+};
 
-/**
- * Each block kind: its name and the atlas tile its top, side and bottom faces use.
- * Turf's sides show the grass fringe; timber's ends show rings; crystal is the same on every face.
- */
-export const BLOCKS = [
-  null,
-  { name: 'Turf', top: 0, side: 1, bottom: 2 },
-  { name: 'Dirt', top: 2, side: 2, bottom: 2 },
-  { name: 'Stone', top: 3, side: 3, bottom: 3 },
-  { name: 'Timber', top: 5, side: 4, bottom: 5 },
-  { name: 'Crystal', top: 6, side: 6, bottom: 6 },
+// The five hotbar blocks, in hotbar order. `top` and `side` colours feed the mesher's
+// shading and the hotbar swatches.
+export const BLOCK_TYPES = [
+  { id: BLOCK.GRASS, key: 'grass', name: 'Turf', top: '#79b84c', side: '#5c8c3a', swatch: '#6fae46' },
+  { id: BLOCK.DIRT, key: 'dirt', name: 'Loam', top: '#8a5a34', side: '#71472a', swatch: '#7d5130' },
+  { id: BLOCK.STONE, key: 'stone', name: 'Stone', top: '#8f9099', side: '#74757e', swatch: '#85868f' },
+  { id: BLOCK.TIMBER, key: 'timber', name: 'Timber', top: '#b07a45', side: '#8d5d33', swatch: '#a06c3c' },
+  { id: BLOCK.CRYSTAL, key: 'crystal', name: 'Crystal', top: '#7df0e0', side: '#4bc4c9', swatch: '#63ddd8' },
 ];
 
-/** The blocks the hotbar holds, in order: turf, dirt, stone, timber, crystal. */
-export const HOTBAR = [TURF, DIRT, STONE, TIMBER, CRYSTAL];
+export const BLOCK_BY_ID = new Map(BLOCK_TYPES.map((t) => [t.id, t]));
+export const BLOCK_BY_KEY = new Map(BLOCK_TYPES.map((t) => [t.key, t]));
 
-/**
- * What the player starts carrying. The island itself has no timber, so the hotbar must hand out a
- * starter stack of each kind: building is part of play from the first click, and every slot can be
- * spent and refilled by mining.
- */
-export const START_COUNTS = {
-  [TURF]: 24,
-  [DIRT]: 24,
-  [STONE]: 24,
-  [TIMBER]: 12,
-  [CRYSTAL]: 6,
+export const START_INVENTORY = { grass: 14, dirt: 14, stone: 10, timber: 18, crystal: 2 };
+
+export const COLORS = {
+  sun: 0xffc078,
+  horizon: 0xff8a4e,
+  skyMid: 0x8a4470,
+  skyTop: 0x241340,
+  fog: 0xf08a5c,
 };
 
-/** How many atlas tiles wide the texture strip is; every tile is TILE x TILE pixels. */
-export const ATLAS_TILES = 8;
-export const ATLAS_TILE_PIXELS = 16;
-
-/** The player: a 0.6-wide, 1.8-tall body with its eyes at 1.62 blocks, and a 5.5-block reach. */
-export const PLAYER = {
-  halfWidth: 0.3,
-  height: 1.8,
-  eye: 1.62,
-  walkSpeed: 4.6,
-  sprintSpeed: 7.4,
-  jumpSpeed: 8.2,
-  gravity: 26,
-  reach: 5.5,
-};
-
-/** Where the staging camera starts and what it frames; the player spawns on the island's surface. */
-export const CAMERA = {
-  start: [64, 13, 60],
-  target: [0, -5, 0],
-  fov: 58,
-  near: 0.1,
-  far: 700,
-};
-
-/** The run: how many crystal shards save the isle, and the height a fall becomes a loss. */
-export const RUN = {
-  shardGoal: 10,
-  fallY: -22,
-};
-
-/**
- * The crumble: the island's safe radius (blocks from its centre) starts wide, then every tick of
- * the clock it loses a slice, and the wait between ticks shortens. Twenty ticks take the radius
- * from the rim to nothing in about 110 seconds.
- *
- * The last `warnSeconds` before a slice, the doomed rim shivers and glows red: `warnSpan` is how
- * far past the safe radius that premonition reaches, so a bridge built out over the sky is warned
- * too, but the crystal islets far out are not.
- */
-export const CRUMBLE = {
-  startRadius: 26,
-  step: 1.3,
-  firstDelay: 8,
-  delayFactor: 0.95,
-  minDelay: 2.6,
-  warnSeconds: 2,
-  warnSpan: 18,
-};
-
-/** The falling chunks the crumble sheds: how many can fly at once, and how they fall. */
-export const DEBRIS = {
-  capacity: 240,
-  gravity: 17,
-  life: 3.2,
-};
-
-/** Each block kind's average colour, for the tint of a falling crumble chunk. */
-export const BLOCK_TINTS = {
-  [TURF]: 0x5c9c45,
-  [DIRT]: 0x7b5333,
-  [STONE]: 0x7b7f8b,
-  [TIMBER]: 0x7a522f,
-  [CRYSTAL]: 0x48c4cd,
-};
+export const LOOK_SENSITIVITY = 0.0022;

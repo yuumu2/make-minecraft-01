@@ -1,108 +1,93 @@
-// Pointer-lock mouse look and every keyboard, mouse and wheel event the isle listens to, gathered
-// in one place: the player and the hotbar read their input from here and never attach listeners of
-// their own. Looking is only live while the canvas holds the pointer lock; walking keys stay live
-// so the world is still navigable when lock is unavailable, and the title and end screens ask for
-// the lock through requestLock() from their own click.
+// Keyboard, mouse and pointer lock. Mouse motion accumulates until the player consumes it; the
+// click and wheel edges are consumed by the game loop each frame.
 
-const PREVENTED = new Set(['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+export class Input {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.keys = new Set();
+    this.pressed = new Set();
+    this.dx = 0;
+    this.dy = 0;
+    this.locked = false;
+    this.onLockChange = null;
+    this.mineQueued = false;
+    this.placeQueued = false;
+    this.wheelQueued = 0;
 
-/** Wire input to a canvas and return the per-frame reads for it. */
-export function createInput(canvas) {
-  const held = new Set();
-  const pressed = [];
-  const clicks = [];
-  const look = { x: 0, y: 0 };
-  const lockListeners = [];
-  let wheel = 0;
-  let locked = false;
+    window.addEventListener('keydown', (event) => {
+      if (event.code === 'Space' || event.code.startsWith('Arrow')) event.preventDefault();
+      if (!this.keys.has(event.code)) this.pressed.add(event.code);
+      this.keys.add(event.code);
+    });
+    window.addEventListener('keyup', (event) => {
+      this.keys.delete(event.code);
+    });
+    window.addEventListener('blur', () => this.keys.clear());
 
-  /**
-   * Ask for the pointer lock. Newer browsers return a promise that rejects when no user gesture is
-   * behind the call (a scripted click, for instance); a lost lock is harmless, so swallow it.
-   */
-  const requestLock = () => {
-    if (locked || !canvas.requestPointerLock) return;
+    document.addEventListener('mousemove', (event) => {
+      if (!this.locked) return;
+      this.dx += event.movementX || 0;
+      this.dy += event.movementY || 0;
+    });
+
+    this.canvas.addEventListener('mousedown', (event) => {
+      if (!this.locked) return;
+      if (event.button === 0) this.mineQueued = true;
+      if (event.button === 2) this.placeQueued = true;
+    });
+    document.addEventListener('contextmenu', (event) => event.preventDefault());
+
+    this.canvas.addEventListener('wheel', (event) => {
+      event.preventDefault();
+      this.wheelQueued += Math.sign(event.deltaY);
+    }, { passive: false });
+
+    document.addEventListener('pointerlockchange', () => {
+      this.locked = document.pointerLockElement === this.canvas;
+      this.dx = 0;
+      this.dy = 0;
+      this.keys.clear();
+      this.onLockChange?.(this.locked);
+    });
+  }
+
+  requestLock() {
     try {
-      const request = canvas.requestPointerLock();
-      if (request && typeof request.catch === 'function') request.catch(() => {});
+      const result = this.canvas.requestPointerLock?.();
+      if (result && typeof result.catch === 'function') result.catch(() => {});
     } catch {
-      // The lock stays off; keyboard and mouse look fall back to the ungrabbed canvas.
+      // Pointer lock can be unavailable (headless, embedded); the game still runs without it.
     }
-  };
+  }
 
-  /** A lost focus should not leave a key or a look delta stuck down. */
-  const releaseAll = () => {
-    held.clear();
-    look.x = 0;
-    look.y = 0;
-  };
+  isDown(code) {
+    return this.keys.has(code);
+  }
 
-  canvas.addEventListener('click', () => {
-    if (!locked) requestLock();
-  });
+  justPressed(code) {
+    return this.pressed.has(code);
+  }
 
-  document.addEventListener('pointerlockchange', () => {
-    locked = document.pointerLockElement === canvas;
-    if (!locked) releaseAll();
-    for (const listener of lockListeners) listener(locked);
-  });
+  consumeMouse() {
+    const out = { dx: this.dx, dy: this.dy };
+    this.dx = 0;
+    this.dy = 0;
+    return out;
+  }
 
-  document.addEventListener('mousemove', (event) => {
-    if (!locked) return;
-    look.x += event.movementX || 0;
-    look.y += event.movementY || 0;
-  });
+  consumeActions() {
+    const out = {
+      mine: this.mineQueued,
+      place: this.placeQueued,
+      wheel: this.wheelQueued,
+    };
+    this.mineQueued = false;
+    this.placeQueued = false;
+    this.wheelQueued = 0;
+    return out;
+  }
 
-  canvas.addEventListener('mousedown', (event) => {
-    if (!locked) return;
-    if (event.button !== 0) event.preventDefault();
-    clicks.push(event.button);
-  });
-  canvas.addEventListener('contextmenu', (event) => event.preventDefault());
-
-  window.addEventListener('wheel', (event) => {
-    wheel += Math.sign(event.deltaY);
-    event.preventDefault();
-  }, { passive: false });
-
-  window.addEventListener('keydown', (event) => {
-    if (PREVENTED.has(event.code)) event.preventDefault();
-    if (!event.repeat) pressed.push(event.code);
-    held.add(event.code);
-  });
-  window.addEventListener('keyup', (event) => {
-    held.delete(event.code);
-  });
-  window.addEventListener('blur', releaseAll);
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) releaseAll();
-  });
-
-  return {
-    held,
-    isLocked: () => locked,
-    /** Ask for the pointer lock; only a user gesture (a click or a key) may grant it. */
-    requestLock,
-    onLockChange(listener) {
-      lockListeners.push(listener);
-    },
-    /** Mouse movement since the last frame, in pixels. */
-    takeLook() {
-      const movement = { x: look.x, y: look.y };
-      look.x = 0;
-      look.y = 0;
-      return movement;
-    },
-    peekPressed: () => pressed.slice(),
-    /** Keys that went down since the last frame. */
-    takePressed: () => pressed.splice(0),
-    /** Mouse buttons that went down while locked since the last frame. */
-    takeClicks: () => clicks.splice(0),
-    /** Wheel notches since the last frame, as a direction. */
-    takeWheel() {
-      const direction = Math.sign(wheel);
-      wheel = 0;
-      return direction;
-    },
-  };
+  endFrame() {
+    this.pressed.clear();
+  }
 }

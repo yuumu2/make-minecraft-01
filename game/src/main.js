@@ -1,514 +1,486 @@
-// Boot and the frame loop: pick the seed, generate the isle and its islets, build one mesh per
-// volume, and run the round — a title, first-person play while the crumble clock sheds the rim,
-// and a win or a loss that offers a fresh isle. Every edit and every crumble slice re-meshes just
-// the volume it touched, the doomed rim shivers red for two seconds before it goes, and every
-// action has a synthesised sound. `?shot=start|play|saved|fell` stages a scene and sets
-// window.__shotReady.
+// FALLAWAY ISLE — boot, loop and glue. Stages the four screenshot scenes from ?shot=...&seed=7.
+import * as THREE from '../vendor/three.module.min.js';
+import { SEED, SHARDS_TO_WIN, PLAYER, SHED, BLOCK_BY_ID, START_INVENTORY } from './config.js';
+import { generateWorld, buildBridge, surfaceY } from './island.js';
+import { makeAtlas, makeGlowTexture } from './textures.js';
+import { Mesher } from './mesher.js';
+import { Player } from './player.js';
+import { Input } from './input.js';
+import { raycast } from './targeting.js';
+import { Crumble } from './crumble.js';
+import { Hotbar } from './hotbar.js';
+import { HUD } from './hud.js';
+import { Warning } from './warning.js';
+import { Audio } from './audio.js';
 
-import * as THREE from 'three';
-import { AIR, CRYSTAL, PLAYER, RUN, TIMBER } from './config.js';
-import { generateWorld } from './island.js';
-import { buildBlockAtlas } from './textures.js';
-import { buildVolumeGeometry } from './mesher.js';
-import { createStage } from './scene.js';
-import { countSolid, createBlockWorld } from './world.js';
-import { createInput } from './input.js';
-import { createPlayer } from './player.js';
-import { createBlockHighlight, raycastVoxel } from './targeting.js';
-import { createHotbar } from './hotbar.js';
-import { createCrumble } from './crumble.js';
-import { createWarningEffect } from './warning.js';
-import { createAudio } from './audio.js';
-import { createHud } from './hud.js';
-import { randomSeed, seedFromParam } from './random.js';
+// ---------------------------------------------------------------- renderer and sky
 
-const DIGITS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'];
-const TITLE_ORBIT = { radius: 62, height: 16, lookY: -4, speed: 0.045 };
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.getElementById('app').appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0xd97a55, 62, 180);
+const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.08, 600);
+camera.rotation.order = 'YXZ';
+
+const SUN_DIR = new THREE.Vector3(0.78, 0.26, -0.6).normalize();
+const glowTexture = makeGlowTexture();
+
+function addSky() {
+  const radius = 300;
+  const geometry = new THREE.SphereGeometry(radius, 32, 20);
+  const pos = geometry.attributes.position;
+  const colors = new Float32Array(pos.count * 3);
+  const horizon = new THREE.Color(0xff8a4e);
+  const mid = new THREE.Color(0x8c4270);
+  const top = new THREE.Color(0x211238);
+  const color = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    const h = pos.getY(i) / radius;
+    color.copy(horizon).lerp(mid, THREE.MathUtils.smoothstep(h, -0.04, 0.24));
+    color.lerp(top, THREE.MathUtils.smoothstep(h, 0.16, 0.8));
+    colors[i * 3] = color.r;
+    colors[i * 3 + 1] = color.g;
+    colors[i * 3 + 2] = color.b;
+  }
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  const sky = new THREE.Mesh(
+    geometry,
+    new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false }),
+  );
+  sky.renderOrder = -10;
+  scene.add(sky);
+
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: glowTexture, color: 0xff9a5c, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
+  }));
+  glow.scale.set(210, 210, 1);
+  glow.position.copy(SUN_DIR).multiplyScalar(250);
+  scene.add(glow);
+
+  const sun = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: glowTexture, color: 0xffe2b6, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
+  }));
+  sun.scale.set(48, 48, 1);
+  sun.position.copy(SUN_DIR).multiplyScalar(252);
+  scene.add(sun);
+
+  const starCount = 420;
+  const starPos = new Float32Array(starCount * 3);
+  for (let i = 0; i < starCount; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const y = 0.12 + Math.random() * 0.85;
+    const r = Math.sqrt(1 - y * y);
+    starPos[i * 3] = Math.cos(a) * r * 285;
+    starPos[i * 3 + 1] = y * 285;
+    starPos[i * 3 + 2] = Math.sin(a) * r * 285;
+  }
+  const starGeo = new THREE.BufferGeometry();
+  starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+  scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({
+    color: 0xffe9d0, size: 1.7, sizeAttenuation: false, transparent: true, opacity: 0.7, fog: false, depthWrite: false,
+  })));
+}
+
+addSky();
+
+scene.add(new THREE.HemisphereLight(0xffcfb0, 0x4a3266, 2.9));
+scene.add(new THREE.AmbientLight(0x6a4a7a, 0.9));
+const sunLight = new THREE.DirectionalLight(0xffd7ab, 3.4);
+sunLight.position.copy(SUN_DIR).multiplyScalar(60);
+scene.add(sunLight);
+
+// ---------------------------------------------------------------- game state
+
+const hud = new HUD();
+const audio = new Audio();
+const hotbar = new Hotbar(document.getElementById('hotbar'));
+const input = new Input(renderer.domElement);
+const warning = new Warning(audio, document.getElementById('vignette'));
+const atlas = makeAtlas();
+
+const shardGroup = new THREE.Group();
+scene.add(shardGroup);
+const shardGeometry = new THREE.OctahedronGeometry(0.3, 0);
+const shardMaterial = new THREE.MeshStandardMaterial({
+  color: 0xb6fff5, emissive: 0x2fd3dd, emissiveIntensity: 2.0, roughness: 0.2, metalness: 0.15,
+});
+const haloMaterial = new THREE.SpriteMaterial({
+  map: glowTexture, color: 0x7df6ee, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
+});
+
+let world = null;
+let player = null;
+let mesher = null;
+let crumble = null;
+let shards = [];
+let shake = 0;
+let frames = 0;
+
+const state = {
+  phase: 'title',
+  shards: 0,
+  sheds: 0,
+  elapsed: 0,
+  hadLock: false,
+};
 
 const params = new URLSearchParams(window.location.search);
 const shot = params.get('shot');
-const staged = shot !== null;
-const canvas = document.getElementById('game');
-const boot = document.getElementById('boot');
-const seedLabel = document.getElementById('seed-label');
-const lockHint = document.getElementById('lookhint');
 
-let seed = seedFromParam(params.get('seed'));
-let stage;
-try {
-  stage = createStage(canvas, seed);
-} catch (error) {
-  if (boot) boot.textContent = `This isle needs WebGL, which the browser could not start. (${error.message})`;
-  throw error;
-}
+// ---------------------------------------------------------------- run lifecycle
 
-let generated = generateWorld(seed);
-const world = createBlockWorld(generated);
-const atlas = buildBlockAtlas(seed);
-const material = new THREE.MeshLambertMaterial({ map: atlas, vertexColors: true });
-const warning = createWarningEffect(material);
-const meshes = new Map();
+function newRun() {
+  const gen = generateWorld(SEED);
+  world = gen.world;
 
-/** Build geometry for one volume and hang it in the scene. */
-function addVolumeMesh(volume) {
-  const geometry = buildVolumeGeometry(volume, volume.offset);
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.name = volume === world.island ? 'island' : 'islet';
-  mesh.matrixAutoUpdate = false;
-  mesh.updateMatrix();
-  stage.scene.add(mesh);
-  meshes.set(volume, mesh);
-}
-
-/** Re-mesh one volume after a block was mined, placed or shed. */
-function rebuildVolume(volume) {
-  const mesh = meshes.get(volume);
-  if (!mesh) return;
-  const geometry = buildVolumeGeometry(volume, volume.offset);
-  mesh.geometry.dispose();
-  mesh.geometry = geometry;
-}
-
-/** Drop every mesh and build the freshly generated volumes in their place. */
-function rebuildAllMeshes() {
-  for (const mesh of meshes.values()) {
-    stage.scene.remove(mesh);
-    mesh.geometry.dispose();
+  if (mesher) {
+    scene.remove(mesher.mesh);
+    mesher.mesh.geometry.dispose();
   }
-  meshes.clear();
-  for (const volume of world.volumes) addVolumeMesh(volume);
+  mesher = new Mesher(world, atlas, scene);
+
+  shardGroup.clear();
+  shards = gen.shards.map((p, i) => {
+    const mesh = new THREE.Mesh(shardGeometry, shardMaterial);
+    mesh.position.set(p.x, p.y, p.z);
+    const halo = new THREE.Sprite(haloMaterial);
+    halo.scale.set(1.7, 1.7, 1);
+    mesh.add(halo);
+    shardGroup.add(mesh);
+    return { mesh, y: p.y, taken: false, bob: i * 1.73 };
+  });
+
+  player = new Player(world, gen.spawn);
+
+  if (!crumble) {
+    crumble = new Crumble({ world, scene, audio, onShed: handleShed, onArm: () => warning.begin() });
+  } else {
+    crumble.reset(world, 14.2);
+  }
+
+  state.shards = 0;
+  state.sheds = 0;
+  state.elapsed = 0;
+  shake = 0;
+  hud.setShards(0, SHARDS_TO_WIN);
+  hud.setIntegrity(1);
+  hud.setCountdown(SHED.first, false);
+  hotbar.setCounts({ ...START_INVENTORY });
+  warning.end();
+  return gen;
 }
 
-for (const volume of world.volumes) addVolumeMesh(volume);
+function handleShed() {
+  state.sheds = crumble.sheds;
+  warning.end();
+  mesher.build();
+  hud.setIntegrity(world.integrity());
+  shake = 0.5;
+  if (world.integrity() <= 0.001) finish('lost', 'Isle integrity reached zero');
+}
 
-const input = createInput(canvas);
-const player = createPlayer(world, stage.camera, input);
-const hotbar = createHotbar(atlas.image);
-const highlight = createBlockHighlight(stage.scene);
-const crumble = createCrumble(stage.scene);
-const audio = createAudio();
+function beginPlay() {
+  audio.unlock();
+  hud.hideOverlay();
+  hud.setGameVisible(true);
+  state.phase = 'playing';
+  state.hadLock = false;
+  syncCamera();
+  input.requestLock();
+}
 
-/** The state of the round: the title, play, and the two ways it ends. */
-const run = {
-  mode: 'title',
-  shards: 0,
-  integrity: 100,
-  seconds: 0,
-  collected: new Set(),
+function finish(kind, cause = '') {
+  if (state.phase !== 'playing') return;
+  state.phase = kind;
+  warning.end();
+  shake = 0;
+  if (document.pointerLockElement) document.exitPointerLock?.();
+  if (kind === 'won') {
+    audio.win();
+    hud.showWin({ sheds: state.sheds, seconds: Math.round(state.elapsed) });
+  } else {
+    audio.lose();
+    hud.showLose({
+      shards: state.shards,
+      sheds: state.sheds,
+      cause,
+      seconds: Math.round(state.elapsed),
+    });
+  }
+}
+
+hud.onAction = (action) => {
+  if (action === 'play') {
+    if (state.phase === 'won' || state.phase === 'lost') newRun();
+    beginPlay();
+  }
+  if (action === 'resume') beginPlay();
 };
 
-let startSolid = countSolid(world.island);
-let titleAngle = 0.7;
-let aimed = null;
-let painted = 0;
-let elapsed = 0;
-
-const hud = createHud((kind) => {
-  audio.unlock();
-  if (kind === 'title') beginPlay();
-  else restart();
-});
-
-input.onLockChange((locked) => {
-  lockHint.hidden = locked || run.mode !== 'playing';
-});
-
-/** The isle's remaining body as a percent of what the seed generated. */
-function updateIntegrity() {
-  const solid = countSolid(world.island);
-  run.integrity = startSolid > 0 ? Math.max(0, Math.min(100, Math.round((solid / startSolid) * 100))) : 0;
-  hud.setIntegrity(run.integrity);
-  return run.integrity;
-}
-
-function setSeed(nextSeed) {
-  seed = nextSeed;
-  if (seedLabel) seedLabel.textContent = String(seed);
-}
-
-/** Paint the next-shed readout, reddening it while the rim is warned. */
-function refreshNext() {
-  hud.setNext(crumble.nextIn(), crumble.warn().active);
-}
-
-/** Begin a whole new round: fresh seed, fresh isle, a whole clock and an empty pack. */
-function startRound(nextSeed, { lock = true } = {}) {
-  setSeed(nextSeed);
-  generated = generateWorld(seed);
-  world.load(generated);
-  rebuildAllMeshes();
-  startSolid = countSolid(world.island);
-
-  run.mode = 'playing';
-  run.shards = 0;
-  run.integrity = 100;
-  run.seconds = 0;
-  run.collected.clear();
-  aimed = null;
-
-  hotbar.reset();
-  player.respawn();
-  crumble.reset();
-  highlight.hide();
-
-  hud.setShards(0);
-  hud.setIntegrity(100);
-  hud.setNext(crumble.nextIn());
-  hud.hide();
-
-  audio.unlock();
-  if (lock) input.requestLock();
-}
-
-/** Take the isle from the title into play; the crumble clock starts with the first frame. */
-function beginPlay({ lock = true } = {}) {
-  if (run.mode === 'playing') return;
-  run.mode = 'playing';
-  run.seconds = 0;
-  crumble.reset();
-  hud.setNext(crumble.nextIn());
-  hud.setShards(run.shards);
-  hud.setIntegrity(run.integrity);
-  hud.hide();
-  audio.unlock();
-  if (lock) input.requestLock();
-}
-
-/** A fresh seed from either end screen. */
-function restart() {
-  startRound(randomSeed());
-}
-
-function releaseMouse() {
-  if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
-}
-
-/** End the round on its screen; both screens offer a fresh isle. */
-function finish(mode, texts) {
-  run.mode = mode;
-  aimed = null;
-  highlight.hide();
-  releaseMouse();
-  hud.showEnd(mode, texts);
-}
-
-function win() {
-  audio.win();
-  finish('won', {
-    eyebrow: 'THE ISLE HOLDS',
-    heading: 'ISLE SAVED',
-    line: 'Ten crystal shards, and still a heart of stone beneath your feet.',
-    detail: `Shards ${run.shards} / ${RUN.shardGoal} · isle integrity ${run.integrity}% · ${Math.round(run.seconds)}s adrift`,
-    action: 'FALL AWAY TO A FRESH ISLE',
-  });
-}
-
-function lose(reason) {
-  audio.lose();
-  finish('lost', {
-    eyebrow: 'THE SKY TAKES IT',
-    heading: 'THE ISLE FELL',
-    line: reason,
-    detail: `Shards ${run.shards} / ${RUN.shardGoal} · isle integrity ${run.integrity}% · ${Math.round(run.seconds)}s adrift`,
-    action: 'TRY A FRESH ISLE',
-  });
-}
-
-/** Mine the targeted block: bank it and re-mesh its volume. A natural crystal pays one shard. */
-function mine(hit) {
-  const id = world.getBlock(hit.x, hit.y, hit.z);
-  if (id === AIR) return;
-  const volume = world.setBlock(hit.x, hit.y, hit.z, AIR);
-  if (!volume) return;
-  hotbar.add(id);
-  rebuildVolume(volume);
-  audio.dig();
-
-  const key = `${hit.x},${hit.y},${hit.z}`;
-  if (id === CRYSTAL && generated.crystalCells.has(key) && !run.collected.has(key)) {
-    run.collected.add(key);
-    run.shards += 1;
-    audio.pickup();
-    hud.setShards(run.shards);
-    if (run.shards >= RUN.shardGoal) {
-      updateIntegrity();
-      win();
-      return;
+input.onLockChange = (locked) => {
+  if (locked) {
+    state.hadLock = true;
+    if (state.phase === 'paused') {
+      state.phase = 'playing';
+      hud.hideOverlay();
     }
+    return;
   }
-  updateIntegrity();
+  if (state.phase === 'playing' && state.hadLock) {
+    state.phase = 'paused';
+    hud.showPause();
+  }
+};
+
+// ---------------------------------------------------------------- actions
+
+function mineBlock() {
+  const hit = raycast(world, player.eye(), player.forward(), PLAYER.reach);
+  if (!hit) return;
+  const id = world.get(hit.x, hit.y, hit.z);
+  if (id === 0) return;
+  const type = BLOCK_BY_ID.get(id);
+  world.set(hit.x, hit.y, hit.z, 0);
+  mesher.build();
+  if (type) hotbar.add(type.key, 1);
+  audio.mine();
+  hud.setIntegrity(world.integrity());
+  if (world.integrity() <= 0.001) finish('lost', 'Isle integrity reached zero');
 }
 
-/** Place the selected block against the targeted face, if it is carried and the cell is clear. */
-function place(hit) {
+function placeBlock() {
+  const hit = raycast(world, player.eye(), player.forward(), PLAYER.reach);
+  if (!hit) return;
   const x = hit.x + hit.normal[0];
   const y = hit.y + hit.normal[1];
   const z = hit.z + hit.normal[2];
-  if (!world.isInside(x, y, z) || world.getBlock(x, y, z) !== AIR) return;
-  if (player.overlapsBody(x, y, z)) return;
+  if (world.solid(x, y, z)) return;
+  if (player.intersectsBlock(x, y, z)) return;
+  const type = hotbar.type;
+  if (!hotbar.spend(type.key)) return;
+  world.set(x, y, z, type.id, false);
+  mesher.build();
+  audio.place();
+}
 
-  const id = hotbar.selectedId();
-  if (!hotbar.take(id)) return;
-  const volume = world.setBlock(x, y, z, id);
-  if (volume) {
-    rebuildVolume(volume);
-    updateIntegrity();
-    audio.place();
+function collectShards() {
+  const eye = player.eye();
+  for (const shard of shards) {
+    if (shard.taken) continue;
+    const p = shard.mesh.position;
+    if (Math.hypot(eye.x - p.x, eye.y - p.y, eye.z - p.z) < 1.55) {
+      shard.taken = true;
+      shard.mesh.visible = false;
+      state.shards++;
+      hud.setShards(state.shards, SHARDS_TO_WIN);
+      audio.pickup();
+      if (state.shards >= SHARDS_TO_WIN) {
+        finish('won');
+        return;
+      }
+    }
+  }
+}
+
+function animateShards(dt, time) {
+  for (const shard of shards) {
+    if (shard.taken) continue;
+    if (state.phase === 'playing') {
+      const below = world.solid(
+        Math.floor(shard.mesh.position.x),
+        Math.floor(shard.y - 0.8),
+        Math.floor(shard.mesh.position.z),
+      );
+      if (!below) shard.y -= dt * 4.5;
+      if (shard.y < -26) {
+        shard.taken = true;
+        shard.mesh.visible = false;
+        continue;
+      }
+    }
+    shard.mesh.position.y = shard.y + Math.sin(time * 2 + shard.bob) * 0.11;
+    shard.mesh.rotation.y = time * 1.4 + shard.bob;
+    shard.mesh.rotation.x = Math.sin(time * 0.8 + shard.bob) * 0.18;
+  }
+}
+
+// ---------------------------------------------------------------- camera
+
+function syncCamera() {
+  if (!player) return;
+  const eye = player.eye();
+  camera.position.set(eye.x, eye.y, eye.z);
+  camera.rotation.set(player.pitch, player.yaw, 0);
+  if (shake > 0) {
+    camera.position.x += (Math.random() - 0.5) * shake * 0.22;
+    camera.position.y += (Math.random() - 0.5) * shake * 0.22;
+    camera.position.z += (Math.random() - 0.5) * shake * 0.22;
+  }
+}
+
+// ---------------------------------------------------------------- staged screenshot scenes
+
+function clearRim(radius) {
+  for (const [x, y, z] of world.entries()) {
+    if (!world.island.has(`${x},${y},${z}`)) continue;
+    if (Math.hypot(x, z) > radius) world.set(x, y, z, 0);
+  }
+}
+
+function stageShot(which) {
+  const gen = newRun();
+  state.phase = 'staged';
+  camera.fov = 60;
+  camera.updateProjectionMatrix();
+
+  if (which === 'start') {
+    hud.showTitle();
+    hud.setGameVisible(false);
+    camera.position.set(31, 13.5, 26);
+    camera.lookAt(-2, 0.5, 0);
+    return gen;
+  }
+
+  clearRim(13.2);
+  mesher.build();
+
+  const plankY = surfaceY(world, 13, 3) ?? 2;
+  buildBridge(world, 13, 3, 21, 3, plankY, 10, 2);
+  mesher.build();
+
+  player.pos = { x: 13.5, y: plankY + 1, z: 3.5 };
+  player.vel = { x: 0, y: 0, z: 0 };
+  player.yaw = -Math.PI / 2;
+  player.pitch = -0.02;
+
+  hud.setIntegrity(world.integrity());
+  hud.setCountdown(SHED.first - 1.4, false);
+  hud.setGameVisible(true);
+
+  if (which === 'saved') {
+    state.shards = SHARDS_TO_WIN;
+    hud.setShards(SHARDS_TO_WIN, SHARDS_TO_WIN);
+    hud.showWin({ sheds: 9, seconds: 104 });
+  } else if (which === 'fell') {
+    clearRim(8.4);
+    mesher.build();
+    hud.setIntegrity(world.integrity());
+    state.shards = 4;
+    hud.showLose({
+      shards: 4,
+      sheds: 13,
+      cause: 'The rim gave way beneath you',
+      seconds: 97,
+    });
+    camera.fov = 62;
+    camera.updateProjectionMatrix();
+    camera.position.set(24, 14, 27);
+    camera.lookAt(-1, -2, 0);
   } else {
-    hotbar.add(id);
+    state.shards = 3;
+    hud.setShards(3, SHARDS_TO_WIN);
+    syncCamera();
   }
+  return gen;
 }
 
-/** A slow turn over the isle while the title is up; the player's own view takes over on play. */
-function orbitTitle(delta) {
-  titleAngle += delta * TITLE_ORBIT.speed;
-  const camera = stage.camera;
-  camera.position.set(
-    Math.cos(titleAngle) * TITLE_ORBIT.radius,
-    TITLE_ORBIT.height,
-    Math.sin(titleAngle) * TITLE_ORBIT.radius,
-  );
-  camera.lookAt(0, TITLE_ORBIT.lookY, 0);
-}
+// ---------------------------------------------------------------- loop
 
-/** The crumble's slice: re-mesh the island, re-tally integrity and check the loss it can cause. */
-function applyCrumble(result) {
-  if (!result.ticked) return;
-  rebuildVolume(world.island);
-  updateIntegrity();
-  audio.rumble(result.removed);
-  if (run.integrity <= 0) lose('The last stone let go, and the isle went down into the sky.');
-}
+function tick(dt, time) {
+  animateShards(dt, time);
 
-const direction = new THREE.Vector3();
-const clock = new THREE.Clock();
+  if (state.phase === 'playing' && player) {
+    player.update(dt, input);
+    state.elapsed += dt;
 
-function frame() {
-  const delta = Math.min(clock.getDelta(), 0.05);
-  const pressed = input.takePressed();
-  elapsed += delta;
+    crumble.update(dt, time);
+    warning.update(dt, Math.max(0, crumble.timer));
+    hud.setCountdown(crumble.timer, crumble.phase === 'warning');
 
-  if (run.mode === 'title') {
-    input.takeClicks();
-    input.takeWheel();
-    for (const code of pressed) {
-      if (code === 'Enter' || code === 'Space') {
-        beginPlay();
-        break;
-      }
+    const actions = input.consumeActions();
+    if (actions.wheel !== 0) hotbar.cycle(actions.wheel);
+    for (let i = 0; i < 5; i++) {
+      if (input.justPressed(`Digit${i + 1}`)) hotbar.select(i);
     }
-    if (run.mode === 'title') orbitTitle(delta);
-  } else if (run.mode === 'playing') {
-    for (const code of pressed) {
-      const slot = DIGITS.indexOf(code);
-      if (slot !== -1) hotbar.select(slot);
-    }
-    const wheel = input.takeWheel();
-    if (wheel !== 0) hotbar.step(wheel);
+    if (actions.mine) mineBlock();
+    if (actions.place) placeBlock();
 
-    run.seconds += delta;
-    player.update(delta);
-    applyCrumble(crumble.update(delta, world));
-    refreshNext();
+    collectShards();
+    if (state.phase === 'playing' && player.pos.y < -28) finish('lost', 'You stepped into the sky');
+    if (state.phase === 'playing' && world.integrity() <= 0.001) finish('lost', 'Isle integrity reached zero');
 
-    if (run.mode === 'playing' && player.feet.y < RUN.fallY) {
-      lose('You stepped off the last block and the sky took you.');
-    }
-
-    stage.camera.getWorldDirection(direction);
-    aimed = run.mode === 'playing'
-      ? raycastVoxel(world, stage.camera.position, direction, PLAYER.reach)
-      : null;
-    if (aimed) highlight.show(aimed);
-    else highlight.hide();
-
-    if (run.mode === 'playing') {
-      for (const button of input.takeClicks()) {
-        if (!aimed) continue;
-        if (button === 0) mine(aimed);
-        else if (button === 2) place(aimed);
-      }
-    } else {
-      input.takeClicks();
-    }
-
-    lockHint.hidden = staged || input.isLocked();
-  } else {
-    input.takeClicks();
-    input.takeWheel();
-    for (const code of pressed) {
-      if (code === 'KeyR') {
-        restart();
-        break;
-      }
-    }
+    if (shake > 0) shake = Math.max(0, shake - dt * 1.6);
+    syncCamera();
+    hud.setIntegrity(world.integrity());
+  } else if (state.phase === 'paused' && player) {
+    syncCamera();
+  } else if (state.phase === 'title' && !shot) {
+    const a = 0.72 + Math.sin(time * 0.07) * 0.18;
+    camera.position.set(Math.cos(a) * 34, 13 + Math.sin(time * 0.13) * 1.4, Math.sin(a) * 34);
+    camera.lookAt(-1, 0.5, 0);
   }
 
-  warning.update(elapsed, crumble.warn());
-  stage.renderer.render(stage.scene, stage.camera);
-  painted += 1;
-  if (painted === 3) {
-    window.__fallawayReady = true;
-    window.__shotReady = true;
-  }
+  input.endFrame();
+}
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
+  last = now;
+  const time = now / 1000;
+  tick(dt, time);
+  renderer.render(scene, camera);
+  frames++;
+  if (shot && frames === 3) window.__shotReady = true;
   requestAnimationFrame(frame);
 }
 
-// The title is the first screen, so its clock has not started yet.
-hud.showTitle(seed);
+// ---------------------------------------------------------------- boot
 
-/** The world-space centre and crown of an islet, for staging a view of it. */
-function isletCrown(islet) {
-  const [ox, , oz] = islet.offset;
-  const x = ox + islet.size / 2;
-  const z = oz + islet.size / 2;
-  return { x, z, y: world.surfaceAt(Math.floor(x), Math.floor(z)) ?? 0 };
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+renderer.domElement.addEventListener('click', () => {
+  if (state.phase === 'playing' && !input.locked) input.requestLock();
+});
+
+if (shot) {
+  stageShot(shot);
+} else {
+  newRun();
+  hud.showTitle();
+  hud.setGameVisible(false);
 }
 
-/** The angle from the isle's heart to an islet. */
-function isletAngle(islet) {
-  const [ox, , oz] = islet.offset;
-  return Math.atan2(oz + islet.size / 2, ox + islet.size / 2);
-}
-
-/**
- * Lay a real timber bridge from the island's current rim out over the sky, two planks wide, along
- * `angle` at height `y`. This is the same setBlock the player's right click uses, so the staged
- * bridge is never a prop: it is a build standing in the world.
- */
-function buildBridge(angle, y, fromR, toR) {
-  const dx = Math.cos(angle);
-  const dz = Math.sin(angle);
-  const px = Math.round(-dz);
-  const pz = Math.round(dx);
-  for (let r = fromR; r <= toR; r += 0.4) {
-    const x = Math.floor(dx * r);
-    const z = Math.floor(dz * r);
-    world.setBlock(x, y, z, TIMBER);
-    world.setBlock(x + px, y, z + pz, TIMBER);
-  }
-  rebuildVolume(world.island);
-  updateIntegrity();
-}
-
-/**
- * Screenshot 1: first person, standing on a bridge just built out over the sky toward a crystal
- * islet, with the rim under the feet already shivering red for its next slice.
- */
-function stageBridgeView() {
-  beginPlay({ lock: false });
-  for (let index = 0; index < 7; index += 1) crumble.forceTick(world);
-  rebuildVolume(world.island);
-  updateIntegrity();
-
-  // The high islet is the one worth framing: its crown sits above the bridge deck, so the planks
-  // lead the eye up to the crystal spire instead of ending under the horizon.
-  const islet = world.islets[1];
-  const angle = isletAngle(islet);
-  const crown = isletCrown(islet);
-  const dx = Math.cos(angle);
-  const dz = Math.sin(angle);
-
-  const standR = 8;
-  const deck = (world.surfaceAt(Math.floor(dx * standR), Math.floor(dz * standR)) ?? 8) + 1;
-  buildBridge(angle, deck, 6, 28);
-
-  player.moveTo(dx * standR, deck + 1.0001, dz * standR);
-  player.lookAt(crown.x, crown.y + 1.5, crown.z);
-  // The islet floats well above the eye, so the view tilts down from it: the planks, the turf at
-  // the rim and the doomed red band then share one frame with the spire.
-  const view = player.look();
-  player.setLook(view.yaw, view.pitch - 0.35);
-
-  run.shards = 4;
-  run.integrity = updateIntegrity();
-  hud.setShards(run.shards);
-  hotbar.select(3);
-
-  // Freeze the clock in its last second of warning so the shot is deterministic and the rim keeps
-  // shaking red while the shutter is open.
-  crumble.hold(0.8);
-  refreshNext();
-  crumble.settle(0.3);
-}
-
-/** Screenshot 3: the win, from the isle's remaining crown. */
-function stageSavedView() {
-  beginPlay({ lock: false });
-  for (let index = 0; index < 8; index += 1) crumble.forceTick(world);
-  rebuildVolume(world.island);
-  updateIntegrity();
-
-  const top = world.surfaceAt(0, 0) ?? 10;
-  player.moveTo(0.5, top + 1.0001, 0.5);
-  const crown = isletCrown(world.islets[0]);
-  player.lookAt(crown.x, crown.y + 2, crown.z);
-
-  run.shards = RUN.shardGoal;
-  run.seconds = 83;
-  hud.setShards(run.shards);
-  crumble.hold(1.4);
-  refreshNext();
-  crumble.settle(0.5);
-  win();
-}
-
-/** Screenshot 4: the loss, with the isle nearly gone beneath the player's feet. */
-function stageFellView() {
-  beginPlay({ lock: false });
-  for (let index = 0; index < 17; index += 1) crumble.forceTick(world);
-  rebuildVolume(world.island);
-  updateIntegrity();
-
-  const top = world.surfaceAt(0, 0) ?? 8;
-  player.moveTo(0.5, top + 1.0001, 0.5);
-  const crown = isletCrown(world.islets[2]);
-  player.lookAt(crown.x, crown.y, crown.z);
-
-  run.shards = 3;
-  run.seconds = 96;
-  hud.setShards(run.shards);
-  crumble.hold(0.9);
-  refreshNext();
-  crumble.settle(0.4);
-  lose('You stepped off the last block and the sky took you.');
-}
-
-/**
- * Staged screenshots: `start` is the title over a turning isle, `play` is the bridge view with the
- * rim warned, `saved` is the win screen and `fell` the loss screen. All are the real game.
- */
-if (shot === 'play') stageBridgeView();
-else if (shot === 'saved') stageSavedView();
-else if (shot === 'fell') stageFellView();
-
-if (boot) boot.remove();
+// A tiny handle the headless verifier and the screenshot tool can read.
+window.__fallaway = {
+  state,
+  hud,
+  input,
+  newRun,
+  start: beginPlay,
+  forceWin: () => {
+    state.shards = SHARDS_TO_WIN;
+    finish('won');
+  },
+  forceLose: (cause = 'You stepped into the sky') => finish('lost', cause),
+  snapshot: () => ({
+    phase: state.phase,
+    shards: state.shards,
+    sheds: state.sheds,
+    integrity: world ? world.integrity() : 0,
+    blocks: world ? world.cells.size : 0,
+    playerY: player ? player.pos.y : 0,
+    pointerLocked: Boolean(document.pointerLockElement),
+    overlay: hud.overlay.classList.contains('hidden') ? null : hud.overlay.textContent.trim().slice(0, 40),
+  }),
+};
 
 requestAnimationFrame(frame);
-
-// A small handle for checking the round from the console or a staging tool.
-window.__fallaway = {
-  get seed() {
-    return seed;
-  },
-  input,
-  world,
-  player,
-  hotbar,
-  crumble,
-  run,
-  meshes,
-  warning,
-  audio,
-  camera: stage.camera,
-  sizes: world.volumes.map((volume) => volume.size),
-  crystalBlocks: generated.crystalBlocks,
-  target: () => aimed,
-  mine,
-  place,
-  beginPlay,
-  restart,
-  integrity: updateIntegrity,
-  geometryVertices: () => meshes.get(world.island)?.geometry.attributes.position.count ?? 0,
-  rebuildAll: () => world.volumes.forEach(rebuildVolume),
-};

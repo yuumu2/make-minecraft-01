@@ -1,168 +1,141 @@
-// The block look: one 8-tile atlas painted pixel by pixel on a canvas, never an image file, then
-// handed to three.js as a nearest-filtered texture. Tiles, in order: turf top, turf side, dirt,
-// stone, timber side, timber rings, crystal, and a dark stone variant kept for later block art.
+// Procedural pixel-art block atlas drawn into one canvas, so the game needs no image files:
+// grass has its own top and side tiles, and each block reads at a glance.
+import * as THREE from '../vendor/three.module.min.js';
 
-import * as THREE from 'three';
-import { ATLAS_TILE_PIXELS, ATLAS_TILES } from './config.js';
-import { createRandom } from './random.js';
+export const TILE = 16;
 
-const PIXELS = ATLAS_TILE_PIXELS;
+// Atlas order. Grass uses 0 on top and 1 on its sides; the rest share one tile everywhere.
+export const TILES = ['grass-top', 'grass-side', 'dirt', 'stone', 'timber', 'crystal'];
+export const ATLAS_TILES = TILES.length;
 
-/** Paint one pixel of a tile with a fill style. */
-function speckle(context, tile, x, y, color) {
-  context.fillStyle = color;
-  context.fillRect(tile * PIXELS + x, y, 1, 1);
+function rngFor(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (Math.imul(s ^ (s >>> 15), 0x2545f491) + 1) >>> 0;
+    return s / 4294967296;
+  };
 }
 
-/** Paint a turf top: grass with blades of lighter and darker green. */
-function drawTurfTop(context, tile, random) {
-  const greens = ['#5c9c45', '#579640', '#68aa4e', '#4f8b3a', '#72b357'];
-  for (let y = 0; y < PIXELS; y += 1) {
-    for (let x = 0; x < PIXELS; x += 1) {
-      const pick = random();
-      speckle(context, tile, x, y, greens[Math.floor(pick * greens.length)]);
-    }
+function speckle(ctx, x, size, color, rng, count, alpha = 1) {
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = color;
+  for (let i = 0; i < count; i++) {
+    const px = x + Math.floor(rng() * size);
+    const py = Math.floor(rng() * size);
+    ctx.fillRect(px, py, 2, 2);
   }
-  for (let blade = 0; blade < 16; blade += 1) {
-    const x = Math.floor(random() * PIXELS);
-    const y = Math.floor(random() * PIXELS);
-    speckle(context, tile, x, y, random() > 0.5 ? '#8cc56a' : '#3f7230');
-  }
+  ctx.globalAlpha = 1;
 }
 
-/** Paint a turf side: dirt below a ragged green fringe that hangs over the top edge. */
-function drawTurfSide(context, tile, random) {
-  drawDirt(context, tile, random);
-  for (let x = 0; x < PIXELS; x += 1) {
-    const hang = 3 + (random() > 0.55 ? 1 : 0) + (random() > 0.85 ? 1 : 0);
-    for (let y = 0; y < hang; y += 1) {
-      speckle(context, tile, x, y, random() > 0.35 ? '#5a9a43' : '#4b8637');
+function drawTile(ctx, x, key) {
+  const rng = rngFor(TILES.indexOf(key) * 7919 + 13);
+
+  if (key === 'grass-top') {
+    ctx.fillStyle = '#6fae46';
+    ctx.fillRect(x, 0, TILE, TILE);
+    speckle(ctx, x, TILE, '#7dbd50', rng, 18);
+    speckle(ctx, x, TILE, '#5b9639', rng, 16);
+    speckle(ctx, x, TILE, '#9ad264', rng, 10, 0.85);
+  } else if (key === 'grass-side') {
+    ctx.fillStyle = '#7d5130';
+    ctx.fillRect(x, 0, TILE, TILE);
+    speckle(ctx, x, TILE, '#6a4327', rng, 20);
+    speckle(ctx, x, TILE, '#96613a', rng, 10);
+    ctx.fillStyle = '#6fae46';
+    ctx.fillRect(x, 0, TILE, 5);
+    ctx.fillStyle = '#7dbd50';
+    ctx.fillRect(x, 0, TILE, 2);
+    ctx.fillStyle = '#5b9639';
+    for (let i = 0; i < 8; i++) {
+      const px = x + Math.floor(rng() * TILE);
+      ctx.fillRect(px, 4 + Math.floor(rng() * 3), 2, 2 + Math.floor(rng() * 2));
     }
-    speckle(context, tile, x, hang, '#3f7230');
+  } else if (key === 'dirt') {
+    ctx.fillStyle = '#7d5130';
+    ctx.fillRect(x, 0, TILE, TILE);
+    speckle(ctx, x, TILE, '#6a4327', rng, 26);
+    speckle(ctx, x, TILE, '#96613a', rng, 16);
+    speckle(ctx, x, TILE, '#4f321d', rng, 8);
+  } else if (key === 'stone') {
+    ctx.fillStyle = '#82838c';
+    ctx.fillRect(x, 0, TILE, TILE);
+    speckle(ctx, x, TILE, '#74757e', rng, 22);
+    speckle(ctx, x, TILE, '#9a9ba4', rng, 14);
+    ctx.strokeStyle = '#5f6068';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x + 3, 2); ctx.lineTo(x + 7, 7); ctx.lineTo(x + 5, 12);
+    ctx.moveTo(x + 11, 4); ctx.lineTo(x + 13, 9);
+    ctx.stroke();
+  } else if (key === 'timber') {
+    ctx.fillStyle = '#8d5d33';
+    ctx.fillRect(x, 0, TILE, TILE);
+    for (let i = 0; i < TILE; i += 5) {
+      ctx.fillStyle = '#6d4526';
+      ctx.fillRect(x + i, 0, 1, TILE);
+      ctx.fillStyle = '#a5713f';
+      ctx.fillRect(x + i + 1, 0, 1, TILE);
+    }
+    ctx.fillStyle = '#5c3a20';
+    ctx.fillRect(x, 5, TILE, 1);
+    ctx.fillRect(x, 11, TILE, 1);
+    ctx.fillStyle = '#c48a52';
+    ctx.fillRect(x + 2, 7, 3, 1);
+    ctx.fillRect(x + 9, 2, 4, 1);
+  } else {
+    // crystal: faceted, bright, with a hot core
+    ctx.fillStyle = '#45b9c4';
+    ctx.fillRect(x, 0, TILE, TILE);
+    ctx.fillStyle = '#63ddd8';
+    ctx.beginPath();
+    ctx.moveTo(x + 8, 0); ctx.lineTo(x + 16, 7); ctx.lineTo(x + 8, 16); ctx.lineTo(x, 7);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#a8fff2';
+    ctx.beginPath();
+    ctx.moveTo(x + 8, 2); ctx.lineTo(x + 12, 7); ctx.lineTo(x + 8, 12); ctx.lineTo(x + 4, 7);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(x + 8, 4, 3, 3);
+    ctx.fillStyle = '#2b8ea8';
+    ctx.fillRect(x + 2, 2, 2, 5);
+    ctx.fillRect(x + 12, 10, 2, 4);
   }
+
+  // a faint inner vignette keeps the tiles from looking flat
+  ctx.fillStyle = 'rgba(0,0,0,0.08)';
+  ctx.fillRect(x, 0, 1, TILE);
+  ctx.fillRect(x, TILE - 1, TILE, 1);
+  ctx.fillRect(x + TILE - 1, 0, 1, TILE);
 }
 
-/** Paint dirt: warm brown with pebbles and darker hollows. */
-function drawDirt(context, tile, random) {
-  const browns = ['#7b5333', '#734c2e', '#86603c', '#6b4629', '#8f6942'];
-  for (let y = 0; y < PIXELS; y += 1) {
-    for (let x = 0; x < PIXELS; x += 1) {
-      speckle(context, tile, x, y, browns[Math.floor(random() * browns.length)]);
-    }
-  }
-  for (let pebble = 0; pebble < 9; pebble += 1) {
-    const x = Math.floor(random() * (PIXELS - 1));
-    const y = Math.floor(random() * (PIXELS - 1));
-    speckle(context, tile, x, y, '#a57b52');
-    speckle(context, tile, x + 1, y, '#5a3a22');
-    speckle(context, tile, x, y + 1, '#5a3a22');
-  }
-}
-
-/** Paint stone: cool grey with a few cracks and lighter chips. */
-function drawStone(context, tile, random) {
-  const greys = ['#7b7f8b', '#747885', '#848895', '#6c707c', '#8d919d'];
-  for (let y = 0; y < PIXELS; y += 1) {
-    for (let x = 0; x < PIXELS; x += 1) {
-      speckle(context, tile, x, y, greys[Math.floor(random() * greys.length)]);
-    }
-  }
-  for (let crack = 0; crack < 3; crack += 1) {
-    let x = Math.floor(random() * PIXELS);
-    let y = Math.floor(random() * PIXELS);
-    for (let step = 0; step < 5; step += 1) {
-      speckle(context, tile, x, y, '#5c606d');
-      x = Math.min(PIXELS - 1, Math.max(0, x + (random() > 0.5 ? 1 : -1)));
-      y = Math.min(PIXELS - 1, y + (random() > 0.6 ? 1 : 0));
-    }
-  }
-}
-
-/** Paint a timber side: vertical bark ridges with a knot or two. */
-function drawTimberSide(context, tile, random) {
-  const barks = ['#7a522f', '#6d4728', '#885e38', '#5f3d22'];
-  for (let x = 0; x < PIXELS; x += 1) {
-    const base = barks[Math.floor(random() * barks.length)];
-    for (let y = 0; y < PIXELS; y += 1) {
-      speckle(context, tile, x, y, random() > 0.9 ? '#a1734a' : base);
-    }
-  }
-  for (let knot = 0; knot < 3; knot += 1) {
-    const x = Math.floor(random() * PIXELS);
-    const y = 2 + Math.floor(random() * (PIXELS - 4));
-    speckle(context, tile, x, y, '#4a2d18');
-    speckle(context, tile, x, y + 1, '#4a2d18');
-    speckle(context, tile, x + 1, y, '#5d3b21');
-    speckle(context, tile, x - 1 < 0 ? 0 : x - 1, y, '#5d3b21');
-  }
-}
-
-/** Paint timber rings: concentric growth rings around a darker heart. */
-function drawTimberRings(context, tile, random) {
-  const center = (PIXELS - 1) / 2;
-  for (let y = 0; y < PIXELS; y += 1) {
-    for (let x = 0; x < PIXELS; x += 1) {
-      const distance = Math.hypot(x - center, y - center);
-      const ring = Math.floor(distance + random() * 0.7) % 3;
-      speckle(context, tile, x, y, ring === 0 ? '#b28654' : ring === 1 ? '#8a6339' : '#9c7245');
-    }
-  }
-  speckle(context, tile, 7, 7, '#5f4124');
-  speckle(context, tile, 8, 8, '#5f4124');
-  speckle(context, tile, 8, 7, '#5f4124');
-  speckle(context, tile, 7, 8, '#5f4124');
-}
-
-/** Paint crystal: turquoise facets crossed by bright veins, with violet edges. */
-function drawCrystal(context, tile, random) {
-  const facets = ['#3fa9b8', '#48c4cd', '#57dbe0', '#6ef0ea', '#378c9e'];
-  for (let y = 0; y < PIXELS; y += 1) {
-    for (let x = 0; x < PIXELS; x += 1) {
-      const diagonal = (x + y) % 7;
-      const color = diagonal < 2 ? facets[3] : facets[Math.floor(random() * facets.length)];
-      speckle(context, tile, x, y, color);
-    }
-  }
-  for (let vein = 0; vein < 4; vein += 1) {
-    let x = Math.floor(random() * PIXELS);
-    let y = Math.floor(random() * PIXELS);
-    for (let step = 0; step < 6; step += 1) {
-      speckle(context, tile, x, y, step % 3 === 0 ? '#eaffff' : '#a6fbf5');
-      x = Math.min(PIXELS - 1, x + 1);
-      y = Math.max(0, Math.min(PIXELS - 1, y + (random() > 0.5 ? 1 : -1)));
-    }
-  }
-  for (let corner = 0; corner < 5; corner += 1) {
-    speckle(context, tile, Math.floor(random() * PIXELS), Math.floor(random() * PIXELS), '#9c8bff');
-  }
-}
-
-/** Paint the unused eighth tile: dark stone with a crystal fleck, the base for later block art. */
-function drawDarkStone(context, tile, random) {
-  drawStone(context, tile, random);
-  context.fillStyle = 'rgba(20, 24, 34, 0.35)';
-  context.fillRect(tile * PIXELS, 0, PIXELS, PIXELS);
-  speckle(context, tile, 5, 4, '#57dbe0');
-  speckle(context, tile, 11, 12, '#57dbe0');
-}
-
-const PAINTERS = [drawTurfTop, drawTurfSide, drawDirt, drawStone, drawTimberSide, drawTimberRings, drawCrystal, drawDarkStone];
-
-/** Build the block atlas once: a canvas strip of tiles, nearest-filtered, with no mipmaps. */
-export function buildBlockAtlas(seed = 1) {
+export function makeAtlas() {
   const canvas = document.createElement('canvas');
-  canvas.width = PIXELS * ATLAS_TILES;
-  canvas.height = PIXELS;
-  const context = canvas.getContext('2d');
-  context.imageSmoothingEnabled = false;
-  for (let tile = 0; tile < PAINTERS.length; tile += 1) {
-    PAINTERS[tile](context, tile, createRandom((seed + 1) * 7919 + tile * 104729));
-  }
+  canvas.width = TILE * ATLAS_TILES;
+  canvas.height = TILE;
+  const ctx = canvas.getContext('2d');
+  TILES.forEach((key, i) => drawTile(ctx, i * TILE, key));
   const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
   texture.magFilter = THREE.NearestFilter;
   texture.minFilter = THREE.NearestFilter;
   texture.generateMipmaps = false;
-  texture.needsUpdate = true;
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+/** A soft radial dot, used for the sun and the crystal halos so they are not hard squares. */
+export function makeGlowTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  const gradient = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gradient.addColorStop(0, 'rgba(255,255,255,1)');
+  gradient.addColorStop(0.28, 'rgba(255,255,255,0.65)');
+  gradient.addColorStop(0.62, 'rgba(255,255,255,0.16)');
+  gradient.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, 64, 64);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
   return texture;
 }

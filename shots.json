@@ -1,6 +1,29 @@
-[
-  { "name": "1-play.jpg", "query": "?shot=play&seed=7" },
-  { "name": "2-title.jpg", "query": "?shot=start&seed=7" },
-  { "name": "3-saved.jpg", "query": "?shot=saved&seed=7" },
-  { "name": "4-fell.jpg", "query": "?shot=fell&seed=7" }
-]
+{
+  "seed": 7,
+  "shots": [
+    {
+      "file": "screenshots/1-play.jpg",
+      "scene": "play",
+      "query": "?shot=play&seed=7",
+      "caption": "First person on a timber bridge built out toward the high islet, HUD live"
+    },
+    {
+      "file": "screenshots/2-title.jpg",
+      "scene": "start",
+      "query": "?shot=start&seed=7",
+      "caption": "Title screen over the dusk isle"
+    },
+    {
+      "file": "screenshots/3-saved.jpg",
+      "scene": "saved",
+      "query": "?shot=saved&seed=7",
+      "caption": "ISLE SAVED: all ten crystal shards gathered"
+    },
+    {
+      "file": "screenshots/4-fell.jpg",
+      "scene": "fell",
+      "query": "?shot=fell&seed=7",
+      "caption": "THE ISLE FELL: the rim gave way"
+    }
+  ]
+}

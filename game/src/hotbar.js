@@ -1,101 +1,58 @@
-// The hotbar: turf, dirt, stone, timber and crystal slots, each showing the block's side texture
-// from the atlas and how many of that block are carried. Selection is the number keys or the wheel;
-// mining adds to a count, placing spends it, and a fresh round refills the starter pack. The DOM is
-// painted once and only the counts and the selected slot change.
+// The hotbar: five block types, chosen with 1-5 or the wheel, with live counts. Mining a block
+// adds to the matching slot; placing spends one.
+import { BLOCK_TYPES } from './config.js';
 
-import { ATLAS_TILE_PIXELS, BLOCKS, HOTBAR, START_COUNTS } from './config.js';
-
-/** Draw one 16x16 atlas tile into a slot's icon canvas, scaled up by CSS with crisp pixels. */
-function paintIcon(canvas, atlas, tile) {
-  const context = canvas.getContext('2d');
-  context.imageSmoothingEnabled = false;
-  context.drawImage(
-    atlas,
-    tile * ATLAS_TILE_PIXELS, 0, ATLAS_TILE_PIXELS, ATLAS_TILE_PIXELS,
-    0, 0, canvas.width, canvas.height,
-  );
-}
-
-/** Build the hotbar UI over the game's inventory of five block kinds. */
-export function createHotbar(atlas) {
-  const root = document.getElementById('hotbar');
-  const label = document.getElementById('held');
-  const counts = new Map(HOTBAR.map((id) => [id, START_COUNTS[id] ?? 0]));
-  const slots = [];
-  let selected = 0;
-
-  for (let index = 0; index < HOTBAR.length; index += 1) {
-    const id = HOTBAR[index];
-    const block = BLOCKS[id];
-    const slot = document.createElement('div');
-    slot.className = 'slot';
-    slot.title = block.name;
-
-    const icon = document.createElement('canvas');
-    icon.width = ATLAS_TILE_PIXELS;
-    icon.height = ATLAS_TILE_PIXELS;
-    icon.className = 'icon';
-    paintIcon(icon, atlas, block.side);
-
-    const key = document.createElement('span');
-    key.className = 'key';
-    key.textContent = String(index + 1);
-
-    const count = document.createElement('span');
-    count.className = 'count';
-    count.textContent = '0';
-
-    slot.append(icon, key, count);
-    root.append(slot);
-    slots.push({ id, slot, count });
+export class Hotbar {
+  constructor(element) {
+    this.el = element;
+    this.selected = 0;
+    this.counts = Object.fromEntries(BLOCK_TYPES.map((t) => [t.key, 0]));
+    this.el.addEventListener('mousedown', (event) => {
+      const slot = event.target.closest('[data-slot]');
+      if (slot) this.selected = Number(slot.dataset.slot);
+    });
+    this.render();
   }
 
-  function refresh() {
-    for (let index = 0; index < slots.length; index += 1) {
-      const entry = slots[index];
-      const amount = counts.get(entry.id) ?? 0;
-      entry.count.textContent = String(amount);
-      entry.slot.classList.toggle('empty', amount === 0);
-      entry.slot.classList.toggle('selected', index === selected);
-    }
-    label.textContent = BLOCKS[HOTBAR[selected]].name;
+  get type() {
+    return BLOCK_TYPES[this.selected];
   }
 
-  function select(index) {
-    selected = (index + HOTBAR.length) % HOTBAR.length;
-    refresh();
+  setCounts(counts) {
+    this.counts = counts;
+    this.render();
   }
 
-  refresh();
+  add(key, amount = 1) {
+    this.counts[key] = (this.counts[key] ?? 0) + amount;
+    this.render();
+  }
 
-  return {
-    /** Back to the starter pack and the first slot, for a fresh round. */
-    reset() {
-      for (const id of HOTBAR) counts.set(id, START_COUNTS[id] ?? 0);
-      selected = 0;
-      refresh();
-    },
-    /** Step the selection by one slot, wrapping around. */
-    step(direction) {
-      select(selected + direction);
-    },
-    select,
-    selectedId: () => HOTBAR[selected],
-    selectedIndex: () => selected,
-    /** Mining: bank one of a block kind. */
-    add(id) {
-      if (!counts.has(id)) return;
-      counts.set(id, (counts.get(id) ?? 0) + 1);
-      refresh();
-    },
-    /** Placing: spend one of a block kind, or report that none is carried. */
-    take(id) {
-      const amount = counts.get(id) ?? 0;
-      if (amount <= 0) return false;
-      counts.set(id, amount - 1);
-      refresh();
-      return true;
-    },
-    counts,
-  };
+  spend(key) {
+    if ((this.counts[key] ?? 0) <= 0) return false;
+    this.counts[key] -= 1;
+    this.render();
+    return true;
+  }
+
+  select(index) {
+    this.selected = ((index % BLOCK_TYPES.length) + BLOCK_TYPES.length) % BLOCK_TYPES.length;
+    this.render();
+  }
+
+  cycle(dir) {
+    this.select(this.selected + dir);
+  }
+
+  render() {
+    this.el.innerHTML = BLOCK_TYPES.map((type, i) => {
+      const count = this.counts[type.key] ?? 0;
+      return `<div class="slot${i === this.selected ? ' sel' : ''}${count === 0 ? ' empty' : ''}" data-slot="${i}">
+        <span class="key">${i + 1}</span>
+        <span class="swatch" style="background:${type.swatch}"></span>
+        <span class="name">${type.name}</span>
+        <span class="count">${count}</span>
+      </div>`;
+    }).join('');
+  }
 }

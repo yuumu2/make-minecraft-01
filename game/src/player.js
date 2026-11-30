@@ -1,220 +1,124 @@
-// The person on the isle: a first-person body that walks under gravity and collides with blocks
-// one axis at a time. There is no free camera to escape to — the only way across the sky is what
-// you build, which is what keeps the crumble frightening. The camera eye rides the body, and mouse
-// movement (pointer-locked) turns the view. A fall is not corrected here: main.js turns a body
-// below the isle into a lost round.
+// First-person walker: gravity, jumping, sprinting and axis-separated AABB collision against
+// the voxel grid. No flight — the only way up is a jump or a block you placed yourself.
+import { PLAYER, LOOK_SENSITIVITY } from './config.js';
+import { clamp } from './random.js';
 
-import * as THREE from 'three';
-import { AIR, PLAYER } from './config.js';
-
-const LOOK_SENSITIVITY = 0.0022;
-const PITCH_LIMIT = Math.PI * 0.495;
-const SKIN = 0.0001;
-const MAX_STEP = 0.1;
-const MAX_FALL = 48;
-
-/**
- * Where the person starts: feet on the highest block of the island's middle column, or of the
- * nearest column with ground if the middle is a hole.
- */
-export function findSpawn(world) {
-  let spawnX = 0;
-  let spawnZ = 0;
-  let top = world.surfaceAt(spawnX, spawnZ);
-  for (let radius = 1; top === null && radius <= 8; radius += 1) {
-    for (let dz = -radius; dz <= radius && top === null; dz += 1) {
-      for (let dx = -radius; dx <= radius && top === null; dx += 1) {
-        if (Math.max(Math.abs(dx), Math.abs(dz)) !== radius) continue;
-        const candidate = world.surfaceAt(dx, dz);
-        if (candidate !== null) {
-          spawnX = dx;
-          spawnZ = dz;
-          top = candidate;
-        }
-      }
-    }
+export class Player {
+  constructor(world, spawn) {
+    this.world = world;
+    this.spawn = { ...spawn };
+    this.pos = { x: spawn.x, y: spawn.y, z: spawn.z };
+    this.vel = { x: 0, y: 0, z: 0 };
+    this.yaw = 0;
+    this.pitch = 0;
+    this.grounded = false;
+    this.walkPhase = 0;
   }
-  return new THREE.Vector3(spawnX + 0.5, (top ?? 10) + 1 + SKIN, spawnZ + 0.5);
-}
 
-/** A first-person walking body that owns the camera view. */
-export function createPlayer(world, camera, input) {
-  const feet = findSpawn(world);
-  const velocity = new THREE.Vector3();
-  const forward = new THREE.Vector3();
-  const right = new THREE.Vector3();
-  const wish = new THREE.Vector3();
+  reset(spawn = this.spawn) {
+    this.spawn = { ...spawn };
+    this.pos = { x: spawn.x, y: spawn.y, z: spawn.z };
+    this.vel = { x: 0, y: 0, z: 0 };
+    this.yaw = 0;
+    this.pitch = 0;
+    this.grounded = false;
+  }
 
-  let yaw = 0;
-  let pitch = -0.16;
-  let grounded = false;
+  eye() {
+    return { x: this.pos.x, y: this.pos.y + PLAYER.eye, z: this.pos.z };
+  }
 
-  camera.rotation.order = 'YXZ';
+  forward() {
+    const cp = Math.cos(this.pitch);
+    return {
+      x: -Math.sin(this.yaw) * cp,
+      y: Math.sin(this.pitch),
+      z: -Math.cos(this.yaw) * cp,
+    };
+  }
 
-  /** Is the body's box overlapping any solid cell at this position? */
-  function collides(px, py, pz) {
-    const minX = Math.floor(px - PLAYER.halfWidth + SKIN);
-    const maxX = Math.floor(px + PLAYER.halfWidth - SKIN);
-    const minY = Math.floor(py + SKIN);
-    const maxY = Math.floor(py + PLAYER.height - SKIN);
-    const minZ = Math.floor(pz - PLAYER.halfWidth + SKIN);
-    const maxZ = Math.floor(pz + PLAYER.halfWidth - SKIN);
-    for (let y = minY; y <= maxY; y += 1) {
-      for (let z = minZ; z <= maxZ; z += 1) {
-        for (let x = minX; x <= maxX; x += 1) {
-          if (world.getBlock(x, y, z) !== AIR) return true;
+  collides(px, py, pz) {
+    const r = PLAYER.radius;
+    const x0 = Math.floor(px - r);
+    const x1 = Math.floor(px + r);
+    const z0 = Math.floor(pz - r);
+    const z1 = Math.floor(pz + r);
+    const y0 = Math.floor(py + 0.001);
+    const y1 = Math.floor(py + PLAYER.height - 0.001);
+    for (let x = x0; x <= x1; x++) {
+      for (let y = y0; y <= y1; y++) {
+        for (let z = z0; z <= z1; z++) {
+          if (this.world.solid(x, y, z)) return true;
         }
       }
     }
     return false;
   }
 
-  /** Would a block at this cell intersect the body's box where it stands now? */
-  function overlapsBody(x, y, z) {
-    return feet.x - PLAYER.halfWidth < x + 1 && feet.x + PLAYER.halfWidth > x
-      && feet.y < y + 1 && feet.y + PLAYER.height > y
-      && feet.z - PLAYER.halfWidth < z + 1 && feet.z + PLAYER.halfWidth > z;
-  }
+  update(dt, input) {
+    const look = input.consumeMouse();
+    this.yaw -= look.dx * LOOK_SENSITIVITY;
+    this.pitch = clamp(this.pitch - look.dy * LOOK_SENSITIVITY, -1.45, 1.45);
 
-  /**
-   * A one-block rise in the turf is something a person steps over rather than a wall: when a
-   * horizontal step is blocked and the body is on the ground, try the same move lifted up to just
-   * above a block. Returns true when the move fits at that height.
-   */
-  function tryStep(axis, step, canStep) {
-    if (!canStep) return false;
-    const startX = feet.x;
-    const startY = feet.y;
-    const startZ = feet.z;
-    const LIFTS = 17; // up to 1.02 blocks; counted to avoid float drift stopping short of a full block
-    for (let liftIndex = 1; liftIndex <= LIFTS; liftIndex += 1) {
-      const lift = liftIndex * 0.06;
-      feet.y = startY + lift;
-      feet[axis] += step;
-      if (!collides(feet.x, feet.y, feet.z)) {
-        // Settle onto the step's top so the camera does not float a block above the view.
-        while (feet.y - 0.02 > startY && !collides(feet.x, feet.y - 0.02, feet.z)) feet.y -= 0.02;
-        return true;
-      }
-      feet[axis] -= step;
+    const forward = (input.isDown('KeyW') ? 1 : 0) - (input.isDown('KeyS') ? 1 : 0);
+    const strafe = (input.isDown('KeyD') ? 1 : 0) - (input.isDown('KeyA') ? 1 : 0);
+    const sin = Math.sin(this.yaw);
+    const cos = Math.cos(this.yaw);
+    let wx = -sin * forward + cos * strafe;
+    let wz = -cos * forward - sin * strafe;
+    const len = Math.hypot(wx, wz);
+    if (len > 0) {
+      wx /= len;
+      wz /= len;
     }
-    feet.set(startX, startY, startZ);
-    return false;
-  }
 
-  /**
-   * Move the body along one axis in small steps and, if a step lands in a block, put it back
-   * against that block's face and stop that axis. Stepping keeps fast falls out of walls.
-   */
-  function moveAxis(axis, amount, canStep) {
-    if (amount === 0) return;
-    const steps = Math.ceil(Math.abs(amount) / MAX_STEP);
-    const step = amount / steps;
-    for (let index = 0; index < steps; index += 1) {
-      feet[axis] += step;
-      if (!collides(feet.x, feet.y, feet.z)) continue;
+    const sprint = input.isDown('ShiftLeft') || input.isDown('ShiftRight');
+    const speed = sprint ? PLAYER.sprint : PLAYER.walk;
+    const accel = this.grounded ? 16 : 4;
+    const blend = Math.min(1, accel * dt);
+    this.vel.x += (wx * speed - this.vel.x) * blend;
+    this.vel.z += (wz * speed - this.vel.z) * blend;
 
-      if (axis !== 'y' && tryStep(axis, step, canStep)) continue;
+    if (this.grounded && input.isDown('Space')) {
+      this.vel.y = PLAYER.jump;
+      this.grounded = false;
+    }
+    this.vel.y -= PLAYER.gravity * dt;
+    if (this.vel.y < -42) this.vel.y = -42;
 
-      if (axis === 'x') {
-        feet.x = step > 0
-          ? Math.floor(feet.x + PLAYER.halfWidth) - PLAYER.halfWidth - SKIN
-          : Math.floor(feet.x - PLAYER.halfWidth) + 1 + PLAYER.halfWidth + SKIN;
-      } else if (axis === 'z') {
-        feet.z = step > 0
-          ? Math.floor(feet.z + PLAYER.halfWidth) - PLAYER.halfWidth - SKIN
-          : Math.floor(feet.z - PLAYER.halfWidth) + 1 + PLAYER.halfWidth + SKIN;
-      } else if (step < 0) {
-        feet.y = Math.floor(feet.y) + 1 + SKIN;
-        grounded = true;
+    this.grounded = false;
+    const steps = Math.max(1, Math.ceil(dt / 0.014));
+    const step = dt / steps;
+    for (let i = 0; i < steps; i++) {
+      const nx = this.pos.x + this.vel.x * step;
+      if (!this.collides(nx, this.pos.y, this.pos.z)) this.pos.x = nx;
+      else this.vel.x = 0;
+
+      const nz = this.pos.z + this.vel.z * step;
+      if (!this.collides(this.pos.x, this.pos.y, nz)) this.pos.z = nz;
+      else this.vel.z = 0;
+
+      const ny = this.pos.y + this.vel.y * step;
+      if (!this.collides(this.pos.x, ny, this.pos.z)) {
+        this.pos.y = ny;
       } else {
-        feet.y = Math.floor(feet.y + PLAYER.height) - PLAYER.height - SKIN;
+        if (this.vel.y < 0) this.grounded = true;
+        this.vel.y = 0;
       }
-      velocity[axis] = 0;
-      return;
+    }
+
+    if (this.grounded && Math.hypot(this.vel.x, this.vel.z) > 0.5) {
+      this.walkPhase += dt * (sprint ? 13 : 9);
     }
   }
 
-  function applyCamera() {
-    camera.position.set(feet.x, feet.y + PLAYER.eye, feet.z);
-    camera.rotation.set(pitch, yaw, 0);
+  /** Would a 1x1x1 block at this cell intersect the player's body? */
+  intersectsBlock(bx, by, bz) {
+    const r = PLAYER.radius;
+    return (
+      this.pos.x + r > bx && this.pos.x - r < bx + 1 &&
+      this.pos.y + PLAYER.height > by && this.pos.y < by + 1 &&
+      this.pos.z + r > bz && this.pos.z - r < bz + 1
+    );
   }
-
-  function updateWalk(delta) {
-    const sprinting = input.held.has('ShiftLeft') || input.held.has('ShiftRight');
-    const speed = sprinting ? PLAYER.sprintSpeed : PLAYER.walkSpeed;
-
-    forward.set(-Math.sin(yaw), 0, -Math.cos(yaw));
-    right.set(Math.cos(yaw), 0, -Math.sin(yaw));
-    wish.set(0, 0, 0);
-    if (input.held.has('KeyW')) wish.add(forward);
-    if (input.held.has('KeyS')) wish.sub(forward);
-    if (input.held.has('KeyD')) wish.add(right);
-    if (input.held.has('KeyA')) wish.sub(right);
-    if (wish.lengthSq() > 0) wish.normalize().multiplyScalar(speed);
-
-    velocity.x = wish.x;
-    velocity.z = wish.z;
-    if (input.held.has('Space') && grounded) velocity.y = PLAYER.jumpSpeed;
-    velocity.y = Math.max(velocity.y - PLAYER.gravity * delta, -MAX_FALL);
-
-    const canStep = grounded;
-    grounded = false;
-    moveAxis('x', velocity.x * delta, canStep);
-    moveAxis('z', velocity.z * delta, canStep);
-    moveAxis('y', velocity.y * delta, canStep);
-  }
-
-  /** Put the body back on the current isle's surface, for a restart or the console. */
-  function respawn() {
-    feet.copy(findSpawn(world));
-    velocity.set(0, 0, 0);
-    grounded = false;
-  }
-
-  function update(delta) {
-    const look = input.takeLook();
-    if (look.x !== 0 || look.y !== 0) {
-      yaw -= look.x * LOOK_SENSITIVITY;
-      pitch -= look.y * LOOK_SENSITIVITY;
-      pitch = Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, pitch));
-    }
-
-    applyCamera();
-    updateWalk(delta);
-    applyCamera();
-  }
-
-  applyCamera();
-
-  return {
-    update,
-    isGrounded: () => grounded,
-    overlapsBody,
-    respawn,
-    feet,
-    /** Stand the body at a world position (feet), for the console and staged screenshots. */
-    moveTo(x, y, z) {
-      feet.set(x, y, z);
-      velocity.set(0, 0, 0);
-      grounded = false;
-      applyCamera();
-    },
-    /** Point the view directly, for the console and staged screenshots. */
-    setLook(nextYaw, nextPitch) {
-      yaw = nextYaw;
-      pitch = Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, nextPitch));
-      applyCamera();
-    },
-    /** Look from wherever the body stands at a world point, for the staged screenshots. */
-    lookAt(x, y, z) {
-      const eyeY = feet.y + PLAYER.eye;
-      const dx = x - feet.x;
-      const dz = z - feet.z;
-      yaw = Math.atan2(-dx, -dz);
-      pitch = Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, Math.atan2(y - eyeY, Math.hypot(dx, dz))));
-      applyCamera();
-    },
-    look: () => ({ yaw, pitch }),
-  };
 }

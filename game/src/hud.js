@@ -1,90 +1,125 @@
-// The run's readouts and its screens: crystal shards, the isle's remaining integrity and the wait
-// until the next slice in the corner, and the one overlay that holds the title, the win and the
-// loss. main.js owns the run; this module only paints what it is told and reports a click.
+// HUD readouts (shards, integrity, shed countdown) and the full-screen screens: title, pause,
+// win and lose. The overlay buttons report their data-action through `onAction`.
 
-import { RUN } from './config.js';
+const number = (n) => String(Math.max(0, Math.ceil(n))).padStart(2, '0');
 
-/**
- * Paint the shard counter, the integrity bar and the next-shed readout, and show the title and end
- * screens. `onAction(kind)` is called with the screen's kind when its button or backdrop is clicked.
- */
-export function createHud(onAction) {
-  const ui = document.getElementById('ui');
-  const shardCount = document.getElementById('shard-count');
-  const shardGoal = document.getElementById('shard-goal');
-  const integrityValue = document.getElementById('integrity-value');
-  const integrityBar = document.getElementById('integrity-bar');
-  const nextValue = document.getElementById('next-value');
+export class HUD {
+  constructor() {
+    this.root = document.getElementById('hud');
+    this.shardCount = document.getElementById('shardCount');
+    this.integrity = document.getElementById('integrity');
+    this.integrityFill = document.getElementById('integrityFill');
+    this.integrityText = document.getElementById('integrityText');
+    this.countdown = document.getElementById('countdown');
+    this.countdownText = document.getElementById('countdownText');
+    this.overlay = document.getElementById('overlay');
+    this.crosshair = document.getElementById('crosshair');
+    this.hotbar = document.getElementById('hotbar');
+    this.shards = -1;
+    this.integrityValue = -1;
+    this.countdownValue = '';
+    this.overlayVisible = true;
+    this.onAction = null;
 
-  const screen = document.getElementById('screen');
-  const eyebrow = document.getElementById('screen-eyebrow');
-  const heading = document.getElementById('screen-title');
-  const line = document.getElementById('screen-line');
-  const detail = document.getElementById('screen-detail');
-  const action = document.getElementById('screen-action');
-
-  let kind = 'title';
-
-  if (shardGoal) shardGoal.textContent = String(RUN.shardGoal);
-  screen.addEventListener('click', () => onAction(kind));
-
-  /** The crystal counter, grown and numbered. */
-  function setShards(count) {
-    if (shardCount) shardCount.textContent = String(count);
-    const done = count >= RUN.shardGoal;
-    if (shardCount) shardCount.classList.toggle('done', done);
-  }
-
-  /** The isle's integrity: a number and a bar that empties as the crumble takes the stone. */
-  function setIntegrity(percent) {
-    const safe = Math.max(0, Math.min(100, Math.round(percent)));
-    if (integrityValue) integrityValue.textContent = `${safe}%`;
-    if (integrityBar) {
-      integrityBar.style.width = `${safe}%`;
-      integrityBar.classList.toggle('low', safe <= 30);
-    }
-  }
-
-  /** Seconds to the next crumble slice, reddened while the rim is shaking. */
-  function setNext(seconds, warning = false) {
-    if (!nextValue) return;
-    nextValue.textContent = `${seconds.toFixed(1)}s`;
-    nextValue.classList.toggle('warn', warning);
-  }
-
-  /** Show a screen and remember which one it is, so a click reports the right action. */
-  function show(nextKind, texts) {
-    kind = nextKind;
-    screen.dataset.screen = nextKind;
-    screen.hidden = false;
-    ui.classList.toggle('title-state', nextKind === 'title');
-    eyebrow.textContent = texts.eyebrow;
-    heading.textContent = texts.heading;
-    line.textContent = texts.line;
-    detail.textContent = texts.detail;
-    action.textContent = texts.action;
-  }
-
-  function hide() {
-    screen.hidden = true;
-    ui.classList.remove('title-state');
-  }
-
-  function showTitle(seed) {
-    show('title', {
-      eyebrow: 'A SKY ISLE IN ITS LAST MINUTE',
-      heading: 'FALLAWAY ISLE',
-      line: 'Crystal sleeps in the stone, and the isle is letting go of its rim.',
-      detail: `Gather ${RUN.shardGoal} crystal shards before the crumble eats the ground under you. The rim shivers red before it falls.`,
-      action: 'CLICK TO PLAY',
+    this.overlay.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-action]');
+      if (!button) return;
+      event.stopPropagation();
+      this.onAction?.(button.dataset.action);
     });
-    const seedLabel = document.getElementById('seed-label');
-    if (seedLabel) seedLabel.textContent = String(seed);
   }
 
-  function showEnd(endKind, texts) {
-    show(endKind, texts);
+  setGameVisible(visible) {
+    this.root.classList.toggle('hidden', !visible);
+    this.crosshair.classList.toggle('hidden', !visible);
+    this.hotbar.classList.toggle('hidden', !visible);
   }
 
-  return { setShards, setIntegrity, setNext, showTitle, showEnd, hide };
+  setShards(n, total) {
+    if (n === this.shards) return;
+    this.shards = n;
+    this.shardCount.textContent = `${n}`;
+    this.shardCount.nextElementSibling.textContent = ` / ${total}`;
+  }
+
+  setIntegrity(fraction) {
+    const pct = Math.round(Math.max(0, fraction) * 100);
+    if (pct === this.integrityValue) return;
+    this.integrityValue = pct;
+    this.integrityFill.style.width = `${pct}%`;
+    this.integrityText.textContent = `${pct}%`;
+    this.integrity.classList.toggle('low', pct < 35);
+  }
+
+  setCountdown(seconds, imminent) {
+    const text = `0:${number(seconds)}`;
+    if (text !== this.countdownValue) {
+      this.countdownValue = text;
+      this.countdownText.textContent = text;
+    }
+    this.countdown.classList.toggle('soon', imminent);
+  }
+
+  showOverlay(html, { gameVisible = false } = {}) {
+    this.overlay.innerHTML = html;
+    this.overlay.classList.remove('hidden');
+    this.overlayVisible = true;
+    this.setGameVisible(gameVisible);
+  }
+
+  hideOverlay() {
+    this.overlay.classList.add('hidden');
+    this.overlay.innerHTML = '';
+    this.overlayVisible = false;
+    this.setGameVisible(true);
+  }
+
+  showTitle() {
+    this.showOverlay(`
+      <div class="screen title">
+        <p class="eyebrow">A voxel sky isle adrift at dusk</p>
+        <h1>FALLAWAY<br><span>ISLE</span></h1>
+        <p class="tagline">The ground is leaving. Gather ten crystal shards before it does.</p>
+        <div class="controls">
+          <span><b>WASD</b> walk</span><span><b>Space</b> jump</span>
+          <span><b>Shift</b> sprint</span><span><b>Mouse</b> look</span>
+          <span><b>LMB</b> mine</span><span><b>RMB</b> place</span>
+          <span><b>1-5</b> blocks</span><span><b>Wheel</b> cycle</span>
+        </div>
+        <button class="cta" data-action="play">Click to play</button>
+        <p class="foot">Build outward to survive &middot; Seed 7</p>
+      </div>`);
+  }
+
+  showPause() {
+    this.showOverlay(`
+      <div class="screen">
+        <p class="eyebrow">The isle waits</p>
+        <h1 style="font-size:clamp(42px,6vw,74px)">PAUSED</h1>
+        <p class="tagline">Click to take back the mouse and keep going.</p>
+        <button data-action="resume">Resume</button>
+      </div>`, { gameVisible: true });
+  }
+
+  showWin({ sheds, seconds }) {
+    this.showOverlay(`
+      <div class="screen win">
+        <p class="eyebrow">All ten shards gathered</p>
+        <h1 class="gold">ISLE SAVED</h1>
+        <p class="stats"><b>${sheds}</b> sheds survived &middot; <b>${seconds}s</b> aloft</p>
+        <button data-action="play">Play again</button>
+        <p class="foot">The sky keeps the isle a little longer</p>
+      </div>`);
+  }
+
+  showLose({ shards, sheds, cause, seconds }) {
+    this.showOverlay(`
+      <div class="screen lose">
+        <p class="eyebrow">${cause}</p>
+        <h1 class="red">THE ISLE FELL</h1>
+        <p class="stats"><span class="gone">${shards} / 10 shards</span> &middot; <b>${sheds}</b> sheds survived &middot; <b>${seconds}s</b></p>
+        <button data-action="play">Try again</button>
+        <p class="foot">Seed 7 — the isle is always the same, until it isn't</p>
+      </div>`, { gameVisible: false });
+  }
 }
